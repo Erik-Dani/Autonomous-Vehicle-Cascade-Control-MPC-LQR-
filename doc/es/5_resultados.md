@@ -1,0 +1,115 @@
+# 5. Resultados
+
+[English](../5_results.md) · [Volver al README](../../README_es.md)
+
+Se generan con
+
+```bash
+python src/simulations/compare_controllers.py --time 120
+```
+
+Los tres controladores se evalúan con la **misma métrica**: el error transversal con signo en el
+eje trasero respecto al punto más cercano de la ruta, RMS por vuelta (ver sección 1.5). Son 120 s
+de tiempo simulado por controlador, con MuJoCo 3.x y paso de física de 2 ms.
+
+![Comparación](../figures/comparison.png)
+
+| Controlador | Vueltas en 120 s | RMS medio por vuelta [cm] | RMS peor vuelta [cm] | Máx \|e_lat\| [cm] | Velocidad media [m/s] |
+|---|---|---|---|---|---|
+| LQR puro | 9 | 0.181 | 0.210 | 0.590 | 0.606 |
+| MPC puro | 5 | 2.050 | 2.146 | 3.152 | 0.298 |
+| Cascada MPC + LQR | 3 | 1.370 | 1.437 | 3.194 | 0.222 |
+
+(Los números crudos están en [`figures/results.json`](../figures/results.json).)
+
+Tiempo de cómputo del controlador, medido durante 20 s de simulación en una CPU de escritorio:
+
+| Controlador | Tiempo medio por paso de física | Notas |
+|---|---|---|
+| LQR puro | 0.04 ms | ganancia en caché, la DARE solo se resuelve cuando cambia $v_{ref}$ |
+| MPC puro | 0.10 ms (≈ 2.6 ms por solución de IPOPT, 1 cada 25 pasos) | problema no lineal |
+| Cascada MPC + LQR | 0.08 ms | interpolación en tabla + un producto de 10×10 cada 10 pasos |
+
+## Peores vueltas
+
+| LQR puro | MPC puro | Cascada MPC + LQR |
+|---|---|---|
+| ![](../figures/worst_lap_lqr.png) | ![](../figures/worst_lap_mpc.png) | ![](../figures/worst_lap_mpc_lqr.png) |
+
+## Efecto de las correcciones
+
+La primera corrida mostró al LQR puro muy por delante de los otros dos controladores. Antes de
+aceptar esa conclusión se investigó la diferencia. Los problemas encontrados llevaron a un conjunto
+de correcciones, la mayoría en el módulo compartido `Lcontrollers.py` (ahora `mpc_speed.py` y
+`lqi_steering.py`):
+
+* $\eta \approx 260.8$ recalibrado (sección 1.2);
+* *lookahead* adaptativo por curvatura;
+* filtros de suavizado programados por curvatura;
+* decaimiento del integrador en los puntos de inflexión;
+* pista más densa (de 400 a 900 puntos).
+
+RMS de la peor vuelta reportado en el [documento de desarrollo](../LQR_MPC_Cascada_desarrollo_matematico.pdf),
+tabla 3:
+
+| | LQR puro | MPC puro | Cascada |
+|---|---|---|---|
+| Antes de las correcciones [cm] | 0.180 | 2.087 | 2.355 |
+| Después de las correcciones [cm] | 0.180 (sin cambio) | 1.856 | 1.455 |
+| Mejora relativa | – | 11.1 % | 38.2 % |
+
+Los valores después de las correcciones coinciden con los de este repositorio en las primeras
+vueltas: 0.168 cm (vuelta 1) / 0.180 (vuelta 2) para el LQR, 1.856 cm para el MPC y 1.349–1.437 cm
+para la cascada. Las pequeñas diferencias en la cascada vienen de la duración de la corrida y de la
+versión de MuJoCo.
+
+## Los tres controladores lado a lado
+
+| | LQR puro | MPC puro | Cascada |
+|---|---|---|---|
+| Estados | 4 $(e_x, e_y, e_\psi, e_v)$ | 4 $(x, y, \psi, v)$ | LQI: 3 / MPC de velocidad: 1 |
+| Horizonte | infinito | finito ($N = 12$) | LQI: infinito / MPC: $N = 10$ |
+| Linealización | sí (una vez, punto fijo) | no (modelo no lineal completo) | LQI: sí, con la $v$ medida / MPC: no hace falta |
+| Restricciones físicas | no de forma nativa | sí, explícitas | sí (recortes + límite de tracción) |
+| Método de solución | Riccati | NLP (IPOPT) | Riccati (LQI) + mínimos cuadrados (MPC) |
+| Costo por paso | muy bajo | alto | muy bajo |
+| Anticipa curvas | no de forma nativa | sí, de forma nativa | sí (solo en velocidad) |
+| Suavidad garantizada | no (filtros externos) | sí (penalización de tasa) | sí (gain scheduling + filtros / recorte por tracción) |
+
+## Cómo leer los resultados
+
+* **Los escenarios no son idénticos.** El LQR puro corre en una lemniscata más grande ($a = 1.4$)
+  con referencia de velocidad constante. El MPC y la cascada corren en $a = 1.3$ con perfiles de
+  velocidad según la curvatura y límites de torque más estrictos. La tabla compara los
+  controladores *tal como se sintonizaron en cada experimento*, no bajo un mismo escenario.
+* **El LQR puro** da el menor error lateral, pero no maneja restricciones ni perfil de velocidad.
+  Su velocidad se estabiliza en unos 0.6 m/s en lugar de 0.5 m/s por el desajuste en $\eta$
+  (sección 2.4).
+* **El MPC puro** maneja de forma explícita las restricciones y el perfil de velocidad. Su error es
+  el mayor y sigue un patrón periódico, una desviación por lóbulo.
+* **La cascada** reduce cerca de 33 % el error RMS del MPC puro y el costo de cómputo por paso en
+  un orden de magnitud frente a una solución no lineal. Su señal de velocidad tiene componentes de
+  alta frecuencia alrededor del piso de 0.2 m/s del perfil (gráfica inferior derecha). Es el punto
+  principal a mejorar (ver abajo).
+
+**Conclusión.** Las ventajas teóricas del MPC (anticipación y restricciones) son reales. Esta
+implementación y esta prueba muestran, sin embargo, que factores de calibración e implementación
+explican buena parte de la brecha observada, independientemente de qué arquitectura sea mejor en
+principio: el $\eta$ que falta corregir en el LQR y el ajuste independiente de $Q, R$ en cada
+controlador. La conclusión práctica no es "el LQR puro es mejor". Una comparación de rendimiento
+solo es confiable cuando los controladores están calibrados bajo un criterio común.
+
+## Posibles siguientes pasos
+
+* Recalibrar $\eta$ en el LQR puro (y revisar el valor que usa el MPC puro, sección 1.2) para saber si
+  su ventaja se sostiene con un modelo interno igual de fiel que el de los otros.
+* Comparar el error promedio de **todas** las vueltas, no solo la peor (`compare_controllers.py` ya
+  reporta ambos).
+* Repetir la prueba en una pista de curvatura más agresiva, donde la anticipación del MPC debería
+  pesar más.
+* Comparar los tres controladores en la misma pista, con el mismo perfil de velocidad y los mismos
+  límites de torque.
+* Suavizar más el lazo de velocidad de la cascada: una penalización de tasa $\Delta u$ en el MPC de
+  velocidad, o un filtro sobre la velocidad medida.
+* Corregir la regularización de la curvatura (sección 1.4) y volver a sintonizar.
+* *Hardware-in-the-loop* con el carro real (servo SG90, encoder AS5600, IMU).

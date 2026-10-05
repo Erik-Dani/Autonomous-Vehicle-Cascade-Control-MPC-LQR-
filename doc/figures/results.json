@@ -1,0 +1,26 @@
+{
+  "sim_time_s": 120.0,
+  "controllers": {
+    "Pure LQR": {
+      "laps": 9,
+      "mean_lap_rms_cm": 0.18115985413805355,
+      "worst_lap_rms_cm": 0.21045843179324972,
+      "max_abs_error_cm": 0.5895237576764701,
+      "mean_speed": 0.6063382591241313
+    },
+    "Pure MPC": {
+      "laps": 5,
+      "mean_lap_rms_cm": 2.050426455882634,
+      "worst_lap_rms_cm": 2.1459883974047003,
+      "max_abs_error_cm": 3.151871496231478,
+      "mean_speed": 0.2977801075013562
+    },
+    "Cascade MPC + LQR": {
+      "laps": 3,
+      "mean_lap_rms_cm": 1.370456379119929,
+      "worst_lap_rms_cm": 1.4373341039388743,
+      "max_abs_error_cm": 3.1937161853678986,
+      "mean_speed": 0.22194022549452805
+    }
+  }
+}
