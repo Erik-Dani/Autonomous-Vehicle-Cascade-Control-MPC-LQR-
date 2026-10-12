@@ -1,11 +1,11 @@
 # Autonomous Vehicle Cascade Control: MPC + LQR
 
-[![CI](https://github.com/<your-user>/AutonomousVehicleCascadeControl-MPC-LQR/actions/workflows/ci.yml/badge.svg)](https://github.com/<your-user>/AutonomousVehicleCascadeControl-MPC-LQR/actions/workflows/ci.yml)
+[![CI](https://github.com/Erik-Dani/AutonomousVehicleCascadeControl-MPC-LQR/actions/workflows/ci.yml/badge.svg)](https://github.com/Erik-Dani/AutonomousVehicleCascadeControl-MPC-LQR/actions/workflows/ci.yml)
 ![Python](https://img.shields.io/badge/python-3.10%2B-blue)
 ![MuJoCo](https://img.shields.io/badge/MuJoCo-3.x-orange)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 
-**[Español](README_es.md)**
+**[Español](README_es.md)** · **[User manual](doc/MANUAL_USUARIO.md)**
 
 Path tracking of a small Ackermann car on a figure-eight, simulated in **MuJoCo**, with three
 controllers written in Python:
@@ -50,7 +50,7 @@ The cascade is the final architecture.
 * NumPy, SciPy, [CasADi](https://web.casadi.org/) (with IPOPT, included in the pip wheel), Matplotlib, Pillow
 
 ```bash
-git clone https://github.com/<your-user>/AutonomousVehicleCascadeControl-MPC-LQR.git
+git clone https://github.com/Erik-Dani/AutonomousVehicleCascadeControl-MPC-LQR.git
 cd AutonomousVehicleCascadeControl-MPC-LQR
 python -m venv .venv
 # Windows: .venv\Scripts\activate    Linux/macOS: source .venv/bin/activate
@@ -87,6 +87,9 @@ python src/simulations/cascade_mpc_lqr/cascade_mpc_lqr.py --time 40 --gif result
 # compare the three controllers (figures and table in doc/figures/)
 python src/simulations/compare_controllers.py --time 120
 
+# identify the torque-to-acceleration gain eta (section 1.2 of the docs)
+python src/simulations/calibrate_eta/calibrate_eta.py
+
 # tests
 python -m pytest -v
 ```
@@ -114,6 +117,7 @@ python -m pytest -v
 │       ├── lqr_tracking/
 │       ├── mpc_tracking/
 │       ├── cascade_mpc_lqr/
+│       ├── calibrate_eta/         # identification of eta
 │       └── compare_controllers.py
 ├── doc/                           # theory, figures and GIFs
 ├── tests/
@@ -130,6 +134,7 @@ python -m pytest -v
 | 4 | [Cascade MPC + LQR](doc/4_cascade.md) |
 | 5 | [Results](doc/5_results.md) |
 | PDF | [Full step-by-step mathematical derivation (PDF, Spanish)](doc/LQR_MPC_Cascada_desarrollo_matematico.pdf) |
+| Manual | [User manual (Spanish): installation, usage, parameters, troubleshooting](doc/MANUAL_USUARIO.md) · [PDF](doc/Manual_de_usuario.pdf) |
 
 ## Results
 

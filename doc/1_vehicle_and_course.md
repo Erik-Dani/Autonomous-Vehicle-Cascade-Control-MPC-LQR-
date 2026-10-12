@@ -77,6 +77,10 @@ acceleration. Its history explains why the examples use different values:
    term is needed: a coast-down test in that range showed practically constant speed after the
    torque was cut.
 
+The procedure of step 3 is implemented in
+[`calibrate_eta.py`](../src/simulations/calibrate_eta/calibrate_eta.py), which gives
+$\eta \approx 261.2$ with a dispersion of 0.18 % (within 0.2 % of the reported 260.8).
+
 | Example | $\eta$ in the code |
 |---|---|
 | Pure LQR | 8.0 (not recalibrated) |

@@ -22,3 +22,11 @@ def test_closed_loop_tracks_the_path(module, sim_time, max_err_cm):
     assert r["v"][-500:].mean() > 0.1                  # the car is actually moving
     assert np.all(np.abs(r["delta"]) <= 0.52 + 1e-9)
     assert np.all(np.abs(r["torque"]) <= 0.098)
+
+
+def test_eta_calibration_reproduces_documented_value():
+    from src.simulations.calibrate_eta.calibrate_eta import calibrate
+    r = calibrate(verbose=False)
+    assert 255.0 < r["eta"] < 267.0                 # doc: eta ~= 260.8
+    assert r["eta_std"] / r["eta"] < 0.01           # dispersion well below 1 %
+    assert abs(r["coast_change"]) < 0.01            # no drag term needed

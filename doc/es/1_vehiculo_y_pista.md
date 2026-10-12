@@ -77,6 +77,10 @@ Su historia explica por qué los ejemplos usan valores distintos:
    término de arrastre: una prueba de *coast-down* en ese rango mostró la velocidad prácticamente
    constante al cortar el torque.
 
+El procedimiento del paso 3 está implementado en
+[`calibrate_eta.py`](../../src/simulations/calibrate_eta/calibrate_eta.py), que da
+$\eta \approx 261.2$ con una dispersión de 0.18 % (a menos de 0.2 % del valor reportado, 260.8).
+
 | Ejemplo | $\eta$ en el código |
 |---|---|
 | LQR puro | 8.0 (sin recalibrar) |
