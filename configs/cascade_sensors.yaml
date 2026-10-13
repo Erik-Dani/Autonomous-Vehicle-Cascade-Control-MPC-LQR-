@@ -1,0 +1,16 @@
+# =====================================================================
+# Cascada con los sensores reales (AS5600 + giroscopio) y actuadores ideales.
+# Sirve para aislar el efecto de la estimación por odometría.
+# Uso:  python run.py configs/cascade_sensors.yaml --headless
+# =====================================================================
+controller: cascade
+
+sim:
+  time: 60.0
+  seed: 0
+
+uncertainty:
+  enabled: true
+  estimator: odometry
+  servo:
+    enabled: false             # servo ideal: sigue el comando en cada paso

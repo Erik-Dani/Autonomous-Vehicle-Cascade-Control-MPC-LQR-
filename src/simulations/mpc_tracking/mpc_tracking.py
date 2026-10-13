@@ -9,6 +9,7 @@ behaviour of MPC on its own before building the cascade.
 Run:
     python src/simulations/mpc_tracking/mpc_tracking.py            # interactive viewer
     python src/simulations/mpc_tracking/mpc_tracking.py --headless --time 60
+    python run.py configs/mpc.yaml                                  # same, from a config file
 """
 
 import os
@@ -19,37 +20,45 @@ import numpy as np
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "..")))
 
 from src.components.controllers.mpc_nonlinear import MPCController  # noqa: E402
-from src.components.course.figure_eight import generate_figure_eight  # noqa: E402
+from src.components.course.figure_eight import build_track  # noqa: E402
 from src.components.course.path_tools import build_arclength, lookahead_index, speed_profile  # noqa: E402
 from src.components.filters import LowPassFilter, SlewRateLimiter  # noqa: E402
 from src.components.simulation_runner import SimulationRunner, standard_arguments  # noqa: E402
-from src.components.vehicle.mujoco_car import STEER_LIMIT, WHEELBASE  # noqa: E402
+from src.components.vehicle.mujoco_car import STEER_LIMIT, WHEELBASE, model_timestep  # noqa: E402
 
-# --- parameters -----------------------------------------------------------------
-ETA = 115.6                   # torque -> acceleration, calibrated against the XML
-U_MIN, U_MAX = -0.020, 0.012  # torque bounds [N*m] (more braking than traction authority)
-V_SAFETY_LIMIT = 0.70         # watchdog: full braking above this speed [m/s]
-DECIMATION = 25               # MPC solved every 25 physics steps -> Ts = 50 ms
-HORIZON = 12
-V_FLOOR_PREVIEW = 0.30        # minimum speed used to space the horizon along the path
-V_MAX_PROFILE, V_MIN_PROFILE, CURVATURE_FACTOR = 0.45, 0.15, 0.4
+NAME, TITLE, TRACK_RGBA, TRACK_STRIDE = "MPC", "Pure MPC", (0.0, 0.6, 1.0, 0.7), 3
+
+# --- default parameters (overridable from a YAML config) ------------------------
+DEFAULT_TRACK = dict(num_points=400, scale=1.3, reverse=False, mirror_y=True, start_at_max_x=False)
+DEFAULT_PARAMS = dict(
+    eta=115.6,                # torque -> acceleration gain used by the MPC model
+    u_min=-0.020,             # torque bounds [N*m] (more braking than traction authority)
+    u_max=0.012,
+    v_safety_limit=0.70,      # watchdog: full braking above this speed [m/s]
+    decimation=25,            # MPC solved every 25 physics steps -> Ts = 50 ms
+    horizon=12,
+    v_floor_preview=0.30,     # minimum speed used to space the horizon along the path [m/s]
+    v_max_profile=0.45,       # speed profile: v = clip(v_max / (1 + c*kappa), v_min, v_max)
+    v_min_profile=0.15,
+    curvature_factor=0.4,
+    v_max_state=0.55,         # state bound on v inside the MPC [m/s]
+    steer_lpf=0.35,           # post-filter of the steering command
+    steer_slew_deg=3.0,       # max steering change per MPC solve [deg]
+    torque_lpf=0.3,
+    weights=dict(Q_pos=4.5, Q_yaw=2.0, Q_v=6.0, R_steer=1.0, R_accel=0.05,
+                 R_dsteer=8.0, R_daccel=6.0),
+)
 
 
-def build_path():
-    path = generate_figure_eight(num_points=400, scale=1.3)
-    path[:, 1] = -path[:, 1]          # clockwise, as in the original experiment
-    return path
-
-
-def horizon_reference(s_acc, length, idx_start, path, v_profile, ts, v_act, N):
+def horizon_reference(s_acc, length, idx_start, path, v_profile, ts, v_act, N, v_floor):
     """[x, y, yaw, v] reference for the horizon, spaced by arc length.
 
-    The spacing uses ``max(v_act, V_FLOOR_PREVIEW) * ts``: with ``v_act`` alone the
-    horizon shrinks exactly when the car slows down for a tight curve, i.e. when
+    The spacing uses ``max(v_act, v_floor) * ts``: with ``v_act`` alone the horizon
+    shrinks exactly when the car slows down for a tight curve, i.e. when
     anticipation is needed the most.
     """
     n = len(path)
-    step = max(v_act, V_FLOOR_PREVIEW) * ts
+    step = max(v_act, v_floor) * ts
     ref = np.zeros((N, 4))
     for i in range(N):
         idx = lookahead_index(s_acc, length, idx_start, i * step)
@@ -61,16 +70,19 @@ def horizon_reference(s_acc, length, idx_start, path, v_profile, ts, v_act, N):
 
 
 class MPCAgent:
-    def __init__(self, path, dt_sim):
+    def __init__(self, path, dt_sim, params):
+        p = self.p = params
         self.path = path
         self.s_acc, self.length = build_arclength(path)
-        self.v_profile, self.curvatures = speed_profile(path, V_MAX_PROFILE, V_MIN_PROFILE, CURVATURE_FACTOR)
-        self.ts = dt_sim * DECIMATION
-        self.mpc = MPCController(horizon=HORIZON, dt=self.ts, eta=ETA, u_min=U_MIN, u_max=U_MAX,
-                                 v_max=0.55, wheelbase=WHEELBASE)
-        self.steer_lpf = LowPassFilter(alpha=0.35)
-        self.steer_slew = SlewRateLimiter(np.deg2rad(3.0))
-        self.torque_lpf = LowPassFilter(alpha=0.3)
+        self.v_profile, self.curvatures = speed_profile(path, p["v_max_profile"], p["v_min_profile"],
+                                                        p["curvature_factor"])
+        self.ts = dt_sim * p["decimation"]
+        self.mpc = MPCController(horizon=p["horizon"], dt=self.ts, eta=p["eta"], u_min=p["u_min"],
+                                 u_max=p["u_max"], v_max=p["v_max_state"], wheelbase=WHEELBASE,
+                                 **p["weights"])
+        self.steer_lpf = LowPassFilter(alpha=p["steer_lpf"])
+        self.steer_slew = SlewRateLimiter(np.deg2rad(p["steer_slew_deg"]))
+        self.torque_lpf = LowPassFilter(alpha=p["torque_lpf"])
         self.reset()
 
     def reset(self):
@@ -82,17 +94,18 @@ class MPCAgent:
         self.torque = 0.0
 
     def step(self, obs):
-        if obs["step"] % DECIMATION == 0:      # zero-order hold between solves
+        p = self.p
+        if obs["step"] % p["decimation"] == 0:      # zero-order hold between solves
             state = np.array([obs["x"], obs["y"], obs["yaw"], obs["v"]])
             ref = horizon_reference(self.s_acc, self.length, obs["idx"], self.path,
-                                    self.v_profile, self.ts, obs["v"], self.mpc.N)
+                                    self.v_profile, self.ts, obs["v"], self.mpc.N, p["v_floor_preview"])
             delta_raw, accel = self.mpc.compute_control(state, ref)
 
-            torque = float(np.clip(accel / ETA, U_MIN, U_MAX))
-            torque = float(np.clip(self.torque_lpf.filter(torque), U_MIN, U_MAX))
-            if obs["v"] > V_SAFETY_LIMIT:      # model-independent safety net
-                torque = U_MIN
-                self.torque_lpf.reset(U_MIN)
+            torque = float(np.clip(accel / p["eta"], p["u_min"], p["u_max"]))
+            torque = float(np.clip(self.torque_lpf.filter(torque), p["u_min"], p["u_max"]))
+            if obs["v"] > p["v_safety_limit"]:      # model-independent safety net
+                torque = p["u_min"]
+                self.torque_lpf.reset(p["u_min"])
             self.torque = torque
 
             delta = self.steer_lpf.filter(self.steer_slew.limit(delta_raw))
@@ -100,13 +113,14 @@ class MPCAgent:
         return self.delta, self.torque
 
 
-def make_runner():
-    path = build_path()
-    import mujoco
-    from src.components.vehicle.mujoco_car import MODEL_PATH
-    dt = mujoco.MjModel.from_xml_path(MODEL_PATH).opt.timestep
-    return SimulationRunner(MPCAgent(path, dt), path, name="MPC", title="Pure MPC",
-                            track_rgba=(0.0, 0.6, 1.0, 0.7), track_stride=3)
+def make_runner(params=None, track=None, uncertainty=None):
+    """Build the simulation. ``params``/``track`` override the defaults above."""
+    params = {**DEFAULT_PARAMS, **(params or {})}
+    params["weights"] = {**DEFAULT_PARAMS["weights"], **params.get("weights", {})}
+    path = build_track(**{**DEFAULT_TRACK, **(track or {})})
+    agent = MPCAgent(path, model_timestep(), params)
+    return SimulationRunner(agent, path, name=NAME, title=TITLE, track_rgba=TRACK_RGBA,
+                            track_stride=TRACK_STRIDE, uncertainty=uncertainty)
 
 
 def main():

@@ -97,6 +97,30 @@ be fixed in the LQR and the independent tuning of $Q, R$ in each controller. The
 conclusion is not "the pure LQR is better". A performance comparison is only reliable when the
 controllers are calibrated under a common criterion.
 
+## Digital twin
+
+The results above correspond to the ideal scenario: the controller knows the exact state and the
+actuators respond instantly. Notebook
+[05_ruido_y_robustez](../notebooks/05_ruido_y_robustez.ipynb) (Spanish) repeats the evaluation
+with the digital twin (AS5600 encoder + gyroscope odometry, SG90 servo with 50 Hz PWM refresh,
+motor noise and plant variation). With 40 s and five seeds per controller:
+
+| Controller | Nominal RMS [cm] | Digital-twin RMS [cm] | Valid runs |
+|---|---|---|---|
+| Pure LQR | 0.17 | – | 0/5 |
+| Pure MPC | 2.06 | 2.87 ± 0.52 | 5/5 |
+| Cascade MPC + LQR | 1.29 | 8.9 ± 1.4 | 2/5 |
+
+* The speed channel of the pure LQR becomes unstable with about 10 ms of delay in the speed
+  measurement, which is what differentiating the encoder angle introduces.
+* The cascade is sensitive to the servo refresh rate: below about 200 Hz the car weaves, and an
+  analog SG90 runs at 50 Hz. Together with the odometry drift, the car leaves the track in several seeds.
+* The pure MPC, which already runs at 20 Hz and penalises input variation, is the most robust.
+
+These results partly rely on estimated values; they point to what should be measured and addressed
+before moving to the real vehicle: the servo refresh rate (or a redesign of the lateral loop that
+accounts for that delay) and an absolute position correction.
+
 ## Possible next steps
 
 * Recalibrate $\eta$ in the pure LQR (and check the value used by the pure MPC, section 1.2) to see

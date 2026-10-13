@@ -2,9 +2,9 @@
 
 **Control en cascada MPC + LQR para vehículo autónomo**
 Repositorio: <https://github.com/Erik-Dani/AutonomousVehicleCascadeControl-MPC-LQR>
-Autor: Erik Danilo Chavaco Hurtado · Versión 1.0 · Octubre de 2026
+Autor: Erik Danilo Chavaco Hurtado · Versión 1.1 · Octubre de 2026
 
-[Volver al README](../README_es.md) · [Versión PDF](Manual_de_usuario.pdf)
+[Volver al README](../README_es.md) · [Versión PDF](Manual_de_usuario.pdf) · [Arquitectura del software](ARQUITECTURA.md)
 
 ---
 
@@ -34,6 +34,11 @@ trayectoria en forma de ocho, con tres controladores:
 | **LQR puro** | Un regulador lineal cuadrático de cuatro estados que calcula la dirección y el torque. |
 | **MPC puro** | Un control predictivo no lineal (CasADi + IPOPT) que calcula la dirección y la aceleración. |
 | **Cascada MPC + LQR** | Un MPC lineal para la velocidad (lazo externo) y un LQI para la dirección (lazo interno). |
+
+Además del escenario ideal, el proyecto incluye un **gemelo digital** que incorpora los sensores
+reales del vehículo (encoder AS5600 e IMU), el servo SG90, ruido en los motores y variación de los
+parámetros físicos. Los experimentos se pueden definir en **archivos de texto** (`configs/*.yaml`)
+y explorar en **cuadernos de Jupyter** (`notebooks/`).
 
 El manual está dirigido a cualquier persona que quiera reproducir los resultados o experimentar con
 los controladores: no requiere conocer el código, pero sí saber abrir una terminal. El desarrollo
@@ -124,9 +129,14 @@ Si al final aparece un mensaje como `29 passed`, la instalación es correcta.
 ```
 AutonomousVehicleCascadeControl-MPC-LQR/
 ├── models/ackermann_car.xml       Modelo del vehículo en MuJoCo
+├── configs/                       Experimentos definidos en archivos de texto (sección 5.5)
+├── run.py                         Ejecuta un archivo de configuración
+├── notebooks/                     Cuadernos de Jupyter 01 a 06 (sección 5.6)
 ├── src/
+│   ├── api.py                     Funciones de alto nivel (sección 5.7)
 │   ├── components/                Componentes reutilizables
 │   │   ├── controllers/           LQR, MPC no lineal, MPC de velocidad y LQI
+│   │   ├── uncertainty/           Gemelo digital: sensores, actuadores y planta (sección 7.3)
 │   │   ├── course/                Trayectoria en ocho y utilidades geométricas
 │   │   ├── vehicle/               Modelo cinemático e interfaz con MuJoCo
 │   │   ├── visualization/         Grabación de GIF y gráficas
@@ -140,13 +150,14 @@ AutonomousVehicleCascadeControl-MPC-LQR/
 │       └── compare_controllers.py
 ├── doc/                           Documentación, figuras y GIF
 ├── tests/                         Pruebas automáticas
-├── results/                       Se crea al ejecutar: figuras de cada corrida
+├── results/                       Se crea al ejecutar: resultados de cada corrida
 └── requirements.txt               Lista de dependencias
 ```
 
-Para usar el proyecto basta con los programas de `src/simulations/`. Los archivos de
-`src/components/` solo se modifican para cambiar el comportamiento de los controladores
-(sección 7).
+Para usar el proyecto basta con los archivos de `configs/`, los programas de `src/simulations/`
+y los cuadernos. Los archivos de `src/components/` solo se modifican para cambiar el
+comportamiento de los controladores. La organización interna se describe en
+[ARQUITECTURA.md](ARQUITECTURA.md).
 
 ## 5. Ejecución de las simulaciones
 
@@ -231,6 +242,84 @@ del vehículo. Imprime una prueba de desaceleración libre y una tabla de puntos
 termina con el valor estimado (aproximadamente 261) y su dispersión. El procedimiento se explica
 en la sección 1.2 de la documentación teórica.
 
+### 5.5 Experimentos desde archivos de texto
+
+Cada archivo de `configs/` describe un experimento completo (controlador, pista, parámetros y
+gemelo digital) en texto plano. Se ejecuta con `run.py`:
+
+```bash
+python run.py configs/cascade.yaml                         # con visor
+python run.py configs/cascade.yaml --headless --time 30    # sin visor
+python run.py configs/cascade_digital_twin.yaml --headless --seed 3
+```
+
+| Opción | Efecto |
+|---|---|
+| `--headless` | Ejecuta sin visor |
+| `--time T` | Reemplaza la duración del archivo (`sim.time`) |
+| `--seed S` | Reemplaza la semilla del ruido (`sim.seed`) |
+| `--out CARPETA` | Carpeta de resultados (por defecto, `results/<nombre del archivo>/`) |
+| `--gif ARCHIVO`, `--no-plot`, `--quiet` | Igual que en la sección 5.2 |
+
+Archivos incluidos:
+
+| Archivo | Escenario |
+|---|---|
+| `lqr.yaml`, `mpc.yaml`, `cascade.yaml` | Nominal (igual a los programas de la sección 5.1) |
+| `*_digital_twin.yaml` | Gemelo digital completo (sección 7.3) |
+| `cascade_sensors.yaml` | Cascada con los sensores reales y actuadores ideales |
+
+Para un experimento nuevo, copie uno de estos archivos con otro nombre y cambie solo las claves
+necesarias; las demás toman su valor por defecto. Si una clave está mal escrita, el programa se
+detiene e indica cuáles son las válidas. La lista completa de claves está en
+[ARQUITECTURA.md, sección 6](ARQUITECTURA.md#6-archivos-de-configuración).
+
+Cada corrida escribe en la carpeta de resultados tres archivos de texto:
+
+| Archivo | Contenido |
+|---|---|
+| `timeseries.csv` | Una fila cada 2 ms: tiempo, estado real, estado estimado, comandos y error lateral. Se abre con Excel, MATLAB o Python |
+| `summary.json` | Métricas: vueltas, RMS por vuelta, error máximo, velocidad media, estabilidad |
+| `config.yaml` | Configuración exacta usada, para repetir el experimento |
+
+### 5.6 Cuadernos de Jupyter
+
+La carpeta `notebooks/` contiene seis cuadernos que usan las funciones del proyecto para explicar
+y probar cada parte, con texto, ecuaciones y gráficas:
+
+| Cuaderno | Contenido |
+|---|---|
+| `01_modelo_vehiculo` | Modelo MuJoCo, interfaz con el vehículo, validación del modelo de bicicleta, calibración de η, pista |
+| `02_lqr` | Ganancia de Riccati, estabilidad, simulación, sensibilidad al retardo |
+| `03_mpc` | Problema de optimización, horizonte predicho, simulación, costo computacional |
+| `04_cascada` | Tabla de ganancias del LQI, MPC de velocidad en forma cerrada, simulación |
+| `05_ruido_y_robustez` | Gemelo digital y análisis de Monte Carlo de los tres controladores |
+| `06_comparacion` | Comparación, resultados en texto y uso de la línea de comandos |
+
+Para abrirlos:
+
+```bash
+jupyter lab notebooks/
+```
+
+En JupyterLab, abra un cuaderno y ejecute *Run → Run All Cells*. También se pueden ver con sus
+resultados directamente en GitHub, sin instalar nada, o abrirse en Visual Studio Code.
+
+### 5.7 Desde Python
+
+Las funciones de `src/api.py` permiten usar el proyecto desde cualquier script o cuaderno:
+
+```python
+from src.api import simulate, summarize, save_results
+
+res = simulate("configs/cascade.yaml", time=40)                     # simulación sin visor
+print(summarize(res))                                               # métricas
+res2 = simulate("configs/cascade.yaml", overrides={"params": {"Qi": 80.0}})   # cambiar un parámetro
+save_results(res2, "results/prueba_Qi")                              # guardar como texto
+```
+
+La referencia completa de funciones está en [ARQUITECTURA.md, sección 7](ARQUITECTURA.md#7-interfaz-de-python).
+
 ## 6. Interpretación de los resultados
 
 ### 6.1 Mensajes de la terminal
@@ -280,46 +369,80 @@ velocidad y límites de torque). Antes de comparar los números, consulte la dis
 
 ### 7.1 Parámetros de cada simulación
 
-Los parámetros principales están al inicio de cada programa, bajo el comentario `# --- parameters`.
-Basta con editar el valor, guardar el archivo y volver a ejecutar.
+La forma recomendada de cambiar parámetros es el bloque `params` de un archivo de configuración
+(sección 5.5): no requiere tocar el código y deja registro del experimento. Por ejemplo, para la
+cascada con un horizonte más largo y un perfil de velocidad más rápido:
 
-| Programa | Parámetro | Valor | Efecto |
+```yaml
+controller: cascade
+params:
+  horizon: 20
+  v_max_profile: 0.45
+```
+
+Parámetros principales (los valores por defecto están en el diccionario `DEFAULT_PARAMS` al inicio
+de cada programa de `src/simulations/`, con un comentario por parámetro):
+
+| Controlador | Parámetro | Valor | Efecto |
 |---|---|---|---|
-| `lqr_tracking.py` | `V_TARGET` | 0.5 | Velocidad de referencia constante [m/s] |
-| | `LOOKAHEAD` | 0.05 | Distancia de anticipación sobre la trayectoria [m] |
-| | `MAX_STEER` | 20° | Límite del ángulo de dirección |
-| | `ETA` | 8.0 | Ganancia η del modelo del LQR |
-| `mpc_tracking.py` | `HORIZON` | 12 | Pasos del horizonte de predicción |
-| | `DECIMATION` | 25 | Cada cuántos pasos de física se resuelve el MPC (25 × 2 ms = 50 ms) |
-| | `ETA` | 115.6 | Ganancia η del modelo del MPC |
-| | `U_MIN`, `U_MAX` | −0.020, 0.012 | Límites de torque [N·m] |
-| | `V_MAX_PROFILE`, `V_MIN_PROFILE` | 0.45, 0.15 | Velocidades máxima y mínima del perfil [m/s] |
-| `cascade_mpc_lqr.py` | `HORIZON` | 10 | Pasos del horizonte del MPC de velocidad |
-| | `DECIMATION` | 10 | Periodo del MPC de velocidad (10 × 2 ms = 20 ms) |
-| | `ETA` | 260.8 | Ganancia η calibrada |
-| | `V_MAX_PROFILE`, `V_MIN_PROFILE` | 0.38, 0.20 | Velocidades máxima y mínima del perfil [m/s] |
-| | `LOOKAHEAD_STRAIGHT`, `LOOKAHEAD_CURVE` | 0.05, 0.025 | Anticipación en tramos abiertos y en curvas cerradas [m] |
+| `lqr` | `v_target` | 0.5 | Velocidad de referencia constante [m/s] |
+| | `lookahead` | 0.05 | Distancia de anticipación sobre la trayectoria [m] |
+| | `max_steer_deg` | 20 | Límite del ángulo de dirección [°] |
+| | `eta` | 8.0 | Ganancia η del modelo del LQR |
+| `mpc` | `horizon` | 12 | Pasos del horizonte de predicción |
+| | `decimation` | 25 | Cada cuántos pasos de física se resuelve el MPC (25 × 2 ms = 50 ms) |
+| | `eta` | 115.6 | Ganancia η del modelo del MPC |
+| | `u_min`, `u_max` | −0.020, 0.012 | Límites de torque [N·m] |
+| | `v_max_profile`, `v_min_profile` | 0.45, 0.15 | Velocidades máxima y mínima del perfil [m/s] |
+| `cascade` | `horizon` | 10 | Pasos del horizonte del MPC de velocidad |
+| | `decimation` | 10 | Periodo del MPC de velocidad (10 × 2 ms = 20 ms) |
+| | `eta` | 260.8 | Ganancia η calibrada |
+| | `v_max_profile`, `v_min_profile` | 0.38, 0.20 | Velocidades máxima y mínima del perfil [m/s] |
+| | `lookahead_straight`, `lookahead_curve` | 0.05, 0.025 | Anticipación en tramos abiertos y en curvas cerradas [m] |
 
-La trayectoria se define en la función `build_path()` de cada programa: `scale` cambia el tamaño
-del ocho (en metros) y `num_points` el número de puntos.
+La trayectoria se define en el bloque `track`: `scale` cambia el tamaño del ocho (en metros) y
+`num_points` el número de puntos.
 
 ### 7.2 Pesos de los controladores
 
-Los pesos $Q$ y $R$ son argumentos de los controladores en `src/components/controllers/`:
+Los pesos $Q$ y $R$ también se configuran en el bloque `params`:
 
-| Archivo | Argumentos | Valores por defecto |
+| Controlador | Claves | Valores por defecto |
 |---|---|---|
-| `lqr_mimo.py` (LQR puro) | `Q`, `R` | `Q = (12, 35, 15, 1)`, `R = (12, 9)` |
-| `mpc_nonlinear.py` (MPC puro) | `Q_pos`, `Q_yaw`, `Q_v`, `R_steer`, `R_accel`, `R_dsteer`, `R_daccel` | 4.5, 2.0, 6.0, 1.0, 0.05, 8.0, 6.0 |
-| `lqi_steering.py` (cascada, dirección) | `Q_lat`, `Q_yaw`, `Qi`, `R` | 200, 20, 40, 1 |
-| `mpc_speed.py` (cascada, velocidad) | `q_v`, `r_u` | 10, 0.1 |
+| `lqr` (LQR puro) | `Q`, `R` | `Q: [12, 35, 15, 1]`, `R: [12, 9]` |
+| `mpc` (MPC puro) | `weights: {Q_pos, Q_yaw, Q_v, R_steer, R_accel, R_dsteer, R_daccel}` | 4.5, 2.0, 6.0, 1.0, 0.05, 8.0, 6.0 |
+| `cascade`, dirección (LQI) | `Q_lat`, `Q_yaw`, `Qi`, `R` | 200, 20, 40, 1 |
+| `cascade`, velocidad (MPC) | `q_v`, `r_u` | 10, 0.1 |
 
-Se recomienda cambiarlos al construir el controlador en el programa de simulación (por ejemplo,
-`LQRController(..., Q=(20, 35, 15, 1))`) y no en el valor por defecto, para no alterar las pruebas
-automáticas. Como regla general, aumentar un peso de $Q$ penaliza más ese error y aumentar un peso
-de $R$ produce acciones de control más suaves.
+Como regla general, aumentar un peso de $Q$ penaliza más ese error y aumentar un peso de $R$
+produce acciones de control más suaves. El cuaderno 02 muestra un ejemplo.
 
-### 7.3 Después de modificar
+### 7.3 Gemelo digital: ruido e incertidumbre
+
+El bloque `uncertainty` de un archivo de configuración acerca la simulación al vehículo real.
+Con `enabled: false` (valor por defecto) la simulación es ideal; con `enabled: true` se activan:
+
+| Efecto | Claves | Qué representa |
+|---|---|---|
+| Estimación del estado | `estimator: odometry` | El controlador no ve la posición real, sino la que estima integrando el giroscopio y el encoder AS5600 |
+| Encoder | `encoder.bits`, `encoder.speed_window` | Resolución de 12 bits y derivación de la velocidad |
+| Giroscopio | `gyro.noise_density_dps`, `gyro.bandwidth_hz`, `gyro.bias_std_dps` | Ruido y sesgo de la IMU |
+| Servo SG90 | `servo.update_rate_hz`, `servo.deadband_deg`, `servo.max_speed_dps` | Refresco PWM de 50 Hz, banda muerta y velocidad máxima |
+| Motores | `motor.noise_rel`, `motor.delay_steps` | Ruido y retardo del torque |
+| Planta | `plant.mass_std`, `plant.friction_std`, `plant.motor_gain_std`, `plant.lateral_force_std` | Variación de masa, fricción y ganancia; fuerza lateral aleatoria |
+
+Los valores por defecto provienen de hojas de datos o son estimaciones (ver
+[ARQUITECTURA.md, sección 5](ARQUITECTURA.md#5-modelo-de-incertidumbre-gemelo-digital)); deben
+reemplazarse por mediciones del vehículo real cuando estén disponibles. La semilla `sim.seed`
+define la realización del ruido: con la misma semilla el resultado se repite exactamente, y con
+otra se obtiene una realización distinta. El cuaderno 05 analiza el efecto de cada fuente.
+
+Con el gemelo activo, `timeseries.csv` incluye también el estado estimado (`x_est`, `y_est`,
+`yaw_est`, `v_est`) y los comandos realmente aplicados (`delta_applied`, `torque_applied`), y
+`summary.json` indica si el vehículo se salió de la pista (`lost_track_at_s`) o si la simulación
+divergió (`unstable_at_s`).
+
+### 7.4 Después de modificar
 
 Ejecute `python -m pytest`. Si alguna prueba falla después de un cambio, el mensaje indica cuál y
 por qué; las pruebas de lazo cerrado verifican, por ejemplo, que el error lateral se mantenga
@@ -327,16 +450,19 @@ acotado y que los actuadores respeten sus límites.
 
 ## 8. Pruebas automáticas
 
-La carpeta `tests/` contiene 29 pruebas que verifican:
+La carpeta `tests/` contiene 51 pruebas que verifican:
 
 - los filtros y las utilidades geométricas (longitud de arco, curvatura, error lateral, conteo de vueltas);
 - la estabilidad de las ganancias LQR y LQI y el signo correcto de la dirección;
 - que la ganancia del LQR coincide con la ecuación (16) del documento técnico;
 - que el MPC de velocidad en forma cerrada coincide con la solución numérica;
 - simulaciones cortas de los tres controladores en lazo cerrado;
-- que la calibración reproduce $\eta \approx 260.8$.
+- que la calibración reproduce $\eta \approx 260.8$;
+- que todos los archivos de configuración son válidos y que los nominales reproducen exactamente los programas;
+- los modelos de sensores, actuadores y planta, y que el ruido se repite con la misma semilla.
 
-Se ejecutan con `python -m pytest` (agregue `-v` para ver cada prueba). En GitHub se ejecutan
+Se ejecutan con `python -m pytest` (agregue `-v` para ver cada prueba). Los cuadernos se ejecutan
+de principio a fin con `python -m pytest --nbmake notebooks/`. En GitHub ambos se ejecutan
 automáticamente con cada cambio subido al repositorio, en Windows y Ubuntu; el resultado se ve en la
 pestaña **Actions** y en el indicador *CI* del README.
 
@@ -352,6 +478,9 @@ pestaña **Actions** y en el indicador *CI* del README.
 | Aparece un recuadro de texto sobre "Ipopt" al iniciar el MPC | Mensaje informativo del optimizador | Es normal; no indica un error |
 | "No full lap completed - no worst-lap figure" | La simulación se cerró antes de completar una vuelta | Deje correr la simulación más tiempo (sección 5.1) |
 | El MPC puro va más lento que el tiempo real | El optimizador no alcanza el ritmo en ese equipo | Es esperable en equipos modestos; use `--headless` para obtener los resultados |
+| `KeyError: unknown key ...` al ejecutar un archivo de configuración | Una clave está mal escrita | El mensaje muestra la lista de claves válidas; corrija el nombre |
+| "simulation became unstable at t = ... s - stopped" | La simulación divergió (por ejemplo, el LQR puro con el gemelo digital) | Es un resultado del experimento, no un error del programa; queda registrado en `summary.json` |
+| `jupyter` no se reconoce como comando | Dependencias instaladas antes de esta versión | Ejecute de nuevo `pip install -r requirements.txt` |
 | Los valores de RMS difieren ligeramente de los del documento | Versión de MuJoCo o duración de la corrida distintas | Las diferencias de pocas centésimas de centímetro son normales |
 
 Si el problema persiste, abra un *issue* en la pestaña **Issues** del repositorio con el comando
@@ -370,5 +499,9 @@ ejecutado y el mensaje de error completo.
 | Grabar GIF | agregar `--gif results/nombre.gif --time 40` |
 | Comparar controladores | `python src/simulations/compare_controllers.py --time 120` |
 | Calibrar η | `python src/simulations/calibrate_eta/calibrate_eta.py` |
+| Experimento desde archivo de texto | `python run.py configs/cascade.yaml --headless` |
+| Gemelo digital | `python run.py configs/cascade_digital_twin.yaml --headless` |
+| Cuadernos | `jupyter lab notebooks/` |
 | Pruebas | `python -m pytest` |
+| Ejecutar todos los cuadernos | `python -m pytest --nbmake notebooks/` |
 | Actualizar el proyecto | `git pull` |

@@ -74,7 +74,7 @@ class MPCController:
             "g": ca.vertcat(*g),
             "p": P,
         }
-        opts = {"ipopt.print_level": 0, "print_time": 0,
+        opts = {"ipopt.print_level": 0, "ipopt.sb": "yes", "print_time": 0,
                 "ipopt.acceptable_tol": 1e-6, "ipopt.max_iter": 150}
         self.solver = ca.nlpsol("solver", "ipopt", nlp, opts)
 

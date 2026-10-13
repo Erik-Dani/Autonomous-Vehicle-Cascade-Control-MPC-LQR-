@@ -1,0 +1,34 @@
+# =====================================================================
+# MPC no lineal puro (CasADi + IPOPT) - escenario nominal
+# Uso:  python run.py configs/mpc.yaml
+# =====================================================================
+controller: mpc
+
+sim:
+  time: 60.0
+  seed: 0
+
+track:
+  num_points: 400
+  scale: 1.3
+  mirror_y: true
+
+params:
+  eta: 115.6                   # ganancia torque -> aceleración del modelo
+  horizon: 12                  # pasos del horizonte
+  decimation: 25               # el MPC se resuelve cada 25 pasos de física (50 ms)
+  u_min: -0.020                # torque mínimo [N m]
+  u_max: 0.012                 # torque máximo [N m]
+  v_max_profile: 0.45          # perfil de velocidad [m/s]
+  v_min_profile: 0.15
+  weights:                     # pesos de la función de costo
+    Q_pos: 4.5
+    Q_yaw: 2.0
+    Q_v: 6.0
+    R_steer: 1.0
+    R_accel: 0.05
+    R_dsteer: 8.0              # penalización de la variación de la dirección
+    R_daccel: 6.0              # penalización de la variación de la aceleración
+
+uncertainty:
+  enabled: false

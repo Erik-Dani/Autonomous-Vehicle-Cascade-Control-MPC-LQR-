@@ -1,0 +1,22 @@
+[build-system]
+requires = ["setuptools>=64"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "autonomous-vehicle-cascade-control"
+version = "1.1.0"
+description = "LQR, MPC and cascade MPC+LQR path tracking of an Ackermann car in MuJoCo, with a configurable digital-twin uncertainty model"
+readme = "README.md"
+license = { text = "MIT" }
+authors = [{ name = "Erik Danilo Chavaco Hurtado" }]
+requires-python = ">=3.10"
+dependencies = ["mujoco>=3.1", "numpy>=1.24", "scipy>=1.10", "casadi>=3.6", "matplotlib>=3.7", "pillow>=10.0", "pyyaml>=6.0"]
+
+[project.optional-dependencies]
+dev = ["pytest>=7.0", "nbmake>=1.5", "jupyter"]
+
+[tool.setuptools.packages.find]
+include = ["src*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

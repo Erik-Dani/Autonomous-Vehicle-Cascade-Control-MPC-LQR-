@@ -1,0 +1,27 @@
+# =====================================================================
+# LQR puro (4 estados: dirección + torque) - escenario nominal
+# Uso:  python run.py configs/lqr.yaml
+# =====================================================================
+controller: lqr
+
+sim:
+  time: 60.0
+  seed: 0
+
+track:
+  num_points: 400
+  scale: 1.4
+  reverse: true
+
+params:
+  dt_control: 0.02             # periodo usado para discretizar el modelo del LQR [s]
+  eta: 8.0                     # ganancia torque -> aceleración del modelo (valor de diseño)
+  v_target: 0.5                # velocidad de referencia constante [m/s]
+  max_torque: 0.08             # saturación del torque [N m]
+  max_steer_deg: 20.0          # saturación de la dirección [grados]
+  lookahead: 0.05              # distancia de anticipación [m]
+  Q: [12.0, 35.0, 15.0, 1.0]   # pesos sobre [e_x, e_y, e_psi, e_v]
+  R: [12.0, 9.0]               # pesos sobre [delta, tau]
+
+uncertainty:
+  enabled: false

@@ -10,6 +10,13 @@ implement::
 where ``obs`` is a dict with the rear-axle pose ``x, y, yaw, v``, the nearest
 path index ``idx``, the physics step counter ``step`` and the time ``t``.
 
+Optionally an ``Uncertainty`` object (src/components/uncertainty) can be given.
+Then the agent receives the *estimated* state (noisy sensors / odometry), its
+commands pass through the servo and motor models, the plant parameters are
+randomised and external disturbances are applied. The error metric and the lap
+statistics always use the *true* state. Without it the loop is exactly the
+nominal one.
+
 The runner handles the MuJoCo model, the interactive viewer (or headless
 mode), lap tracking with the shared lateral-error metric, GIF recording, the
 worst-lap figure and a time-series log returned as a dict.
@@ -40,7 +47,7 @@ def standard_arguments(description):
 
 class SimulationRunner:
     def __init__(self, agent, path, name, title, track_rgba=(0.2, 0.8, 0.2, 0.6),
-                 track_stride=4, log_period=0.5):
+                 track_stride=4, log_period=0.5, uncertainty=None):
         self.agent = agent
         self.path = path
         self.name = name
@@ -52,6 +59,8 @@ class SimulationRunner:
         self.model = mujoco.MjModel.from_xml_path(car.MODEL_PATH)
         self.data = mujoco.MjData(self.model)
         self.dt = self.model.opt.timestep
+        self.unc = uncertainty
+        self.plant_factors = self.unc.apply_to_model(self.model) if self.unc is not None else None
 
         self.s_acc, self.length = build_arclength(path)
         self.start_pos = path[0]
@@ -62,24 +71,43 @@ class SimulationRunner:
         car.set_initial_pose(self.data, self.start_pos, self.start_yaw)
         self.agent.reset()
         self.idx = 0
+        self.idx_est = 0
+        if self.unc is not None:
+            mujoco.mj_forward(self.model, self.data)
+            self.unc.reset(self.data)
         self.step_count = 0
         self.laps.reset()
 
     def _control_step(self):
-        x, y, yaw, v = car.rear_axle_pose(self.data)
+        x, y, yaw, v = car.rear_axle_pose(self.data)              # true state
         self.idx = nearest_index_local(np.array([x, y]), self.path, self.idx, window=15)
         e_lat = lateral_error(self.path, self.idx, x, y, yaw)
         self.laps.update(self.idx, x, y, e_lat)
 
-        obs = dict(x=x, y=y, yaw=yaw, v=v, idx=self.idx, step=self.step_count, t=self.data.time)
+        if self.unc is None:
+            xe, ye, yawe, ve, idx_e = x, y, yaw, v, self.idx
+        else:                                                     # what the controller sees
+            xe, ye, yawe, ve = self.unc.measure(self.data)
+            self.idx_est = nearest_index_local(np.array([xe, ye]), self.path, self.idx_est, window=15)
+            idx_e = self.idx_est
+
+        obs = dict(x=xe, y=ye, yaw=yawe, v=ve, idx=idx_e, step=self.step_count, t=self.data.time)
         delta, torque = self.agent.step(obs)
-        car.apply_controls(self.data, delta, torque)
+        if self.unc is None:
+            delta_a, torque_a = delta, torque
+        else:
+            delta_a, torque_a = self.unc.actuate(delta, torque)
+            self.unc.disturb(self.data, yaw)
+        car.apply_controls(self.data, delta_a, torque_a)
         self.step_count += 1
 
         log = self.log
         log["t"].append(self.data.time); log["x"].append(x); log["y"].append(y)
-        log["v"].append(v); log["delta"].append(delta); log["torque"].append(torque)
-        log["e_lat"].append(e_lat)
+        log["yaw"].append(yaw); log["v"].append(v)
+        log["delta"].append(delta); log["torque"].append(torque); log["e_lat"].append(e_lat)
+        log["x_est"].append(xe); log["y_est"].append(ye); log["yaw_est"].append(yawe)
+        log["v_est"].append(ve); log["delta_applied"].append(delta_a)
+        log["torque_applied"].append(torque_a)
 
         if self.verbose and self.data.time + 1e-9 >= self._next_print:
             self._next_print += self.log_period
@@ -88,6 +116,17 @@ class SimulationRunner:
                   f"e_lat={e_lat * 100:6.2f} cm")
         if self.recorder is not None:
             self.recorder.update(self.data, x, y, yaw, v, delta, e_lat)
+
+    def _diverged(self):
+        """True if MuJoCo reported a numerical instability (the run is stopped)."""
+        w = self.data.warning
+        bad = sum(w[i].number for i in (mujoco.mjtWarning.mjWARN_BADQACC, mujoco.mjtWarning.mjWARN_BADQVEL,
+                                        mujoco.mjtWarning.mjWARN_BADQPOS))
+        if bad and self.unstable_time is None:
+            self.unstable_time = float(self.log["t"][-1])
+            if self.verbose:
+                print(f"[{self.name}] simulation became unstable at t = {self.unstable_time:.2f} s - stopped")
+        return bool(bad)
 
     def _draw_track(self, viewer):
         scn = viewer.user_scn
@@ -104,8 +143,11 @@ class SimulationRunner:
         """Run the simulation and return a results dict."""
         self.verbose = verbose
         self.laps = LapTracker(self.s_acc, self.length, verbose=verbose)
-        self.log = {k: [] for k in ("t", "x", "y", "v", "delta", "torque", "e_lat")}
+        self.log = {k: [] for k in ("t", "x", "y", "yaw", "v", "delta", "torque", "e_lat",
+                                    "x_est", "y_est", "yaw_est", "v_est",
+                                    "delta_applied", "torque_applied")}
         self._next_print = 0.0
+        self.unstable_time = None
         self.recorder = None
         if gif:
             from src.components.visualization.recorder import GifRecorder
@@ -117,6 +159,8 @@ class SimulationRunner:
             for _ in range(n_steps):
                 self._control_step()
                 mujoco.mj_step(self.model, self.data)
+                if self._diverged():
+                    break
         else:
             import mujoco.viewer as mj_viewer
             t_prev = -1.0
@@ -147,7 +191,8 @@ class SimulationRunner:
         results = {k: np.array(v) for k, v in self.log.items()}
         results.update(lap_rms=list(self.laps.lap_rms), worst_rms=self.laps.worst_rms,
                        worst_lap=self.laps.worst_lap, worst_traj=self.laps.worst_traj,
-                       path=self.path, title=self.title)
+                       path=self.path, title=self.title, plant_factors=self.plant_factors,
+                       unstable_time=self.unstable_time)
 
         if self.laps.worst_traj is not None and (plot or figure_path):
             from src.components.visualization.plots import plot_worst_lap

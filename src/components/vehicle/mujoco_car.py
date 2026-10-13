@@ -22,6 +22,12 @@ WHEELBASE = 0.070   # [m]
 STEER_LIMIT = 0.52  # [rad] (+-30 deg)
 TORQUE_LIMIT = 0.098  # [N*m]
 CHASSIS_HEIGHT = 0.018
+WHEEL_RADIUS = 0.015   # [m]
+HALF_TRACK = 0.0375    # rear wheels at y = +-0.0375 m [m]
+
+# indices in data.sensordata (order of the <sensor> block in the XML)
+_GYRO_Z = 5            # imu_gyro is sensordata[3:6]
+_ENCODER = 6           # encoder_as5600 (joint angle of the rear-left wheel)
 
 
 def get_yaw(data):
@@ -56,3 +62,19 @@ def apply_controls(data, steering, torque):
     data.ctrl[1] = steering
     data.ctrl[2] = torque
     data.ctrl[3] = torque
+
+
+def gyro_z(data):
+    """True yaw rate measured at the IMU site [rad/s]."""
+    return float(data.sensordata[_GYRO_Z])
+
+
+def encoder_angle(data):
+    """True angle of the rear-left wheel [rad] (what the AS5600 observes)."""
+    return float(data.sensordata[_ENCODER])
+
+
+def model_timestep():
+    """Physics time step of the MuJoCo model [s]."""
+    import mujoco
+    return mujoco.MjModel.from_xml_path(MODEL_PATH).opt.timestep

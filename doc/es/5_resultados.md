@@ -99,6 +99,32 @@ principio: el $\eta$ que falta corregir en el LQR y el ajuste independiente de $
 controlador. La conclusión práctica no es "el LQR puro es mejor". Una comparación de rendimiento
 solo es confiable cuando los controladores están calibrados bajo un criterio común.
 
+## Gemelo digital
+
+Los resultados anteriores corresponden al escenario ideal: el controlador conoce el estado exacto
+y los actuadores responden al instante. El cuaderno
+[05_ruido_y_robustez](../../notebooks/05_ruido_y_robustez.ipynb) repite la evaluación con el
+gemelo digital (odometría con encoder AS5600 y giroscopio, servo SG90 con refresco PWM de 50 Hz,
+ruido de motor y variación de la planta; [modelo](../ARQUITECTURA.md#5-modelo-de-incertidumbre-gemelo-digital)).
+Con 40 s y cinco semillas por controlador:
+
+| Controlador | RMS nominal [cm] | RMS en el gemelo [cm] | Corridas válidas |
+|---|---|---|---|
+| LQR puro | 0.17 | – | 0/5 |
+| MPC puro | 2.06 | 2.87 ± 0.52 | 5/5 |
+| Cascada MPC + LQR | 1.29 | 8.9 ± 1.4 | 2/5 |
+
+* El canal de velocidad del LQR puro se vuelve inestable con unos 10 ms de retardo en la medición
+  de velocidad, que es lo que introduce derivar el ángulo del encoder (cuaderno 02, sección 5).
+* La cascada es sensible a la frecuencia de actualización del servo: por debajo de unos 200 Hz el
+  vehículo serpentea, y un SG90 analógico funciona a 50 Hz. Sumado a la deriva de la odometría,
+  el vehículo se sale de la pista en varias semillas.
+* El MPC puro, que ya opera a 20 Hz y penaliza la variación de las entradas, es el más robusto.
+
+Estos resultados dependen de valores en parte estimados y señalan qué conviene medir y atender
+antes de pasar al vehículo real: el refresco del servo (o un rediseño del lazo lateral que tenga
+en cuenta ese retardo) y una corrección absoluta de la posición.
+
 ## Posibles siguientes pasos
 
 * Recalibrar $\eta$ en el LQR puro (y revisar el valor que usa el MPC puro, sección 1.2) para saber si

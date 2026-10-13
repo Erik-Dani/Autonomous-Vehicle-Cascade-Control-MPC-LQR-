@@ -1,0 +1,43 @@
+# =====================================================================
+# Control en cascada MPC (velocidad) + LQI (dirección) - escenario nominal
+# Uso:  python run.py configs/cascade.yaml            (con visor)
+#       python run.py configs/cascade.yaml --headless (sin visor, resultados en texto)
+# Solo es necesario escribir las claves que cambian; el resto toma el valor
+# por defecto (ver doc/ARQUITECTURA.md, sección "Archivos de configuración").
+# =====================================================================
+controller: cascade            # lqr | mpc | cascade
+
+sim:
+  time: 60.0                   # tiempo simulado [s]
+  seed: 0                      # semilla aleatoria (solo influye si hay incertidumbre)
+
+track:                         # lemniscata de Bernoulli
+  num_points: 900
+  scale: 1.3                   # semieje mayor [m]
+  reverse: true                # invertir el sentido de recorrido
+  mirror_y: false              # reflejar respecto al eje x
+  start_at_max_x: true         # arrancar en el punto más a la derecha
+
+params:
+  # --- lazo externo: MPC de velocidad ---
+  eta: 260.8                   # ganancia torque -> aceleración (calibrada)
+  decimation: 10               # el MPC se resuelve cada 10 pasos de física (20 ms)
+  horizon: 10                  # pasos del horizonte de predicción
+  q_v: 10.0                    # peso del error de velocidad
+  r_u: 0.1                     # peso del torque
+  u_min: -0.015                # torque mínimo [N m]
+  u_max: 0.050                 # torque máximo [N m]
+  mu_s: 0.8                    # fricción llanta-suelo para el límite de adherencia
+  v_max_profile: 0.38          # perfil de velocidad: máxima [m/s]
+  v_min_profile: 0.20          #                       mínima [m/s]
+  # --- lazo interno: LQI de dirección ---
+  Q_lat: 200.0                 # peso del error lateral
+  Q_yaw: 20.0                  # peso del error de rumbo
+  Qi: 40.0                     # peso de la integral del error lateral
+  R: 1.0                       # peso del ángulo de dirección
+  # --- distancia de anticipación [m de arco] ---
+  lookahead_straight: 0.05
+  lookahead_curve: 0.025
+
+uncertainty:
+  enabled: false               # escenario ideal: sin ruido ni perturbaciones
