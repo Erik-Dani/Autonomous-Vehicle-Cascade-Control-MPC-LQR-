@@ -139,8 +139,12 @@ class SimulationRunner:
 
     # ------------------------------------------------------------------
     def run(self, sim_time=None, headless=False, gif=None, plot=True, verbose=True,
-            figure_path=None):
-        """Run the simulation and return a results dict."""
+            figure_path=None, progress=None):
+        """Run the simulation and return a results dict.
+
+        ``progress``: optional function called with the completed fraction (0-1)
+        about every 1 % of a headless run (used by the web platform).
+        """
         self.verbose = verbose
         self.laps = LapTracker(self.s_acc, self.length, verbose=verbose)
         self.log = {k: [] for k in ("t", "x", "y", "yaw", "v", "delta", "torque", "e_lat",
@@ -156,11 +160,14 @@ class SimulationRunner:
         self._reset()
         if headless or gif:
             n_steps = int(round((sim_time or 60.0) / self.dt))
-            for _ in range(n_steps):
+            every = max(1, n_steps // 100)
+            for i in range(n_steps):
                 self._control_step()
                 mujoco.mj_step(self.model, self.data)
                 if self._diverged():
                     break
+                if progress is not None and (i + 1) % every == 0:
+                    progress((i + 1) / n_steps)
         else:
             import mujoco.viewer as mj_viewer
             t_prev = -1.0

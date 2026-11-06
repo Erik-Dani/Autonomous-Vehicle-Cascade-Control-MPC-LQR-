@@ -2,506 +2,336 @@
 
 **Control en cascada MPC + LQR para vehículo autónomo**
 Repositorio: <https://github.com/Erik-Dani/AutonomousVehicleCascadeControl-MPC-LQR>
-Autor: Erik Danilo Chavaco Hurtado · Versión 1.1 · Octubre de 2026
+Autor: Erik Danilo Chavaco Hurtado · Versión 2.0 · Noviembre de 2026
 
-[Volver al README](../README_es.md) · [Versión PDF](Manual_de_usuario.pdf) · [Arquitectura del software](ARQUITECTURA.md)
+[Volver al README](../README_es.md) · [Versión PDF](Manual_de_usuario.pdf) · [Manual de la API](MANUAL_API.md)
 
 ---
 
 ## Contenido
 
-1. [Introducción](#1-introducción)
-2. [Requisitos](#2-requisitos)
-3. [Instalación](#3-instalación)
-4. [Estructura del repositorio](#4-estructura-del-repositorio)
-5. [Ejecución de las simulaciones](#5-ejecución-de-las-simulaciones)
-6. [Interpretación de los resultados](#6-interpretación-de-los-resultados)
-7. [Modificación de parámetros](#7-modificación-de-parámetros)
-8. [Pruebas automáticas](#8-pruebas-automáticas)
-9. [Solución de problemas](#9-solución-de-problemas)
-10. [Referencia rápida de comandos](#10-referencia-rápida-de-comandos)
+1. [¿Qué es este proyecto?](#1-qué-es-este-proyecto)
+2. [Instalación](#2-instalación)
+3. [Ver una simulación](#3-ver-una-simulación)
+4. [Usar la plataforma web](#4-usar-la-plataforma-web)
+5. [Entender los resultados](#5-entender-los-resultados)
+6. [Cambiar un parámetro](#6-cambiar-un-parámetro)
+7. [Problemas frecuentes](#7-problemas-frecuentes)
+8. [Referencia rápida](#8-referencia-rápida)
 
 ---
 
-## 1. Introducción
+## 1. ¿Qué es este proyecto?
 
-Este manual explica cómo instalar, ejecutar y modificar el software del proyecto. El repositorio
-contiene la simulación en MuJoCo de un vehículo a escala con geometría Ackermann que sigue una
-trayectoria en forma de ocho, con tres controladores:
+El proyecto simula un **carrito a escala** que debe seguir, por sí solo, un camino en forma de
+**ocho**. La simulación se hace en **MuJoCo**, un programa que reproduce el movimiento del carrito
+con sus ruedas, motores y servos como si fuera real.
 
-| Controlador | Descripción breve |
+El "cerebro" que decide cómo girar y cuánto acelerar se llama **controlador**. El proyecto incluye
+tres:
+
+| Controlador | En pocas palabras |
 |---|---|
-| **LQR puro** | Un regulador lineal cuadrático de cuatro estados que calcula la dirección y el torque. |
-| **MPC puro** | Un control predictivo no lineal (CasADi + IPOPT) que calcula la dirección y la aceleración. |
-| **Cascada MPC + LQR** | Un MPC lineal para la velocidad (lazo externo) y un LQI para la dirección (lazo interno). |
+| **LQR** | Corrige el rumbo y la velocidad según qué tan lejos está el carrito del camino. Es simple y rápido. |
+| **MPC** | Mira unos pasos hacia adelante, predice la curva que viene y decide con anticipación. |
+| **Cascada MPC + LQR** | Combina los dos: el MPC decide la velocidad y el LQR decide la dirección. Es la versión final del proyecto. |
 
-Además del escenario ideal, el proyecto incluye un **gemelo digital** que incorpora los sensores
-reales del vehículo (encoder AS5600 e IMU), el servo SG90, ruido en los motores y variación de los
-parámetros físicos. Los experimentos se pueden definir en **archivos de texto** (`configs/*.yaml`)
-y explorar en **cuadernos de Jupyter** (`notebooks/`).
+Con este manual se puede:
 
-El manual está dirigido a cualquier persona que quiera reproducir los resultados o experimentar con
-los controladores: no requiere conocer el código, pero sí saber abrir una terminal. El desarrollo
-matemático de los controladores se encuentra en el
-[documento técnico](LQR_MPC_Cascada_desarrollo_matematico.pdf) y en las páginas de teoría de
-`doc/es/`.
+* instalar el proyecto en un computador;
+* ver el carrito recorriendo el ocho en la ventana 3D de MuJoCo;
+* lanzar experimentos desde el navegador, sin escribir código;
+* leer los resultados y cambiar parámetros de los controladores.
 
-## 2. Requisitos
+No hace falta saber programar, solo abrir una terminal y copiar los comandos. Al final del manual
+(sección 8) están los enlaces a la documentación técnica para quien quiera profundizar.
 
-**Hardware.** Cualquier computador de escritorio o portátil reciente. El visor 3D de MuJoCo
-necesita una tarjeta gráfica con soporte de OpenGL, que tienen prácticamente todos los equipos
-actuales. No se requiere GPU dedicada.
+## 2. Instalación
 
-**Software.**
+Esta sección se hace **una sola vez**. Los comandos se escriben en **PowerShell** (Windows) o en la
+**Terminal** (Linux y macOS).
 
-| Componente | Versión | Observación |
-|---|---|---|
-| Sistema operativo | Windows 10/11, Linux o macOS | Probado en Windows y Ubuntu |
-| Python | 3.10, 3.11 o 3.12 | Las pruebas automáticas usan 3.10 y 3.12 |
-| Git | cualquiera reciente | Opcional: también se puede descargar el proyecto como ZIP |
+### 2.1 Instalar Python
 
-Las bibliotecas de Python (MuJoCo, NumPy, SciPy, CasADi, Matplotlib, Pillow y pytest) se instalan
-automáticamente en el paso 3.4.
+Descargue Python desde <https://www.python.org/downloads/> (versión 3.10, 3.11 o 3.12). En Windows,
+en la primera pantalla del instalador, marque la casilla **"Add python.exe to PATH"** antes de
+pulsar *Install Now*.
 
-## 3. Instalación
-
-Los comandos de esta sección se escriben en una terminal: **PowerShell** en Windows o **Terminal**
-en Linux y macOS.
-
-### 3.1 Instalar Python
-
-- **Windows:** descargue el instalador desde <https://www.python.org/downloads/> y, en la primera
-  pantalla, marque la casilla **"Add python.exe to PATH"** antes de pulsar *Install Now*.
-- **Linux:** normalmente ya está instalado. En Ubuntu, instale además el módulo de entornos
-  virtuales con `sudo apt install python3-venv`.
-- **macOS:** descargue el instalador desde la misma página o use `brew install python`.
-
-Compruebe la instalación:
+Para comprobar que quedó instalado, abra PowerShell y escriba:
 
 ```bash
 python --version
 ```
 
-Debe mostrar `Python 3.10` o superior. En Linux y macOS el comando puede llamarse `python3`.
+Debe aparecer `Python 3.10` o superior.
 
-### 3.2 Descargar el proyecto
+### 2.2 Descargar el proyecto
 
-Con Git:
+En la página del repositorio pulse **Code → Download ZIP** y descomprima el archivo. Si tiene Git
+instalado, también puede usar:
 
 ```bash
 git clone https://github.com/Erik-Dani/AutonomousVehicleCascadeControl-MPC-LQR.git
+```
+
+Luego entre a la carpeta del proyecto:
+
+```bash
 cd AutonomousVehicleCascadeControl-MPC-LQR
 ```
 
-Sin Git: en la página del repositorio pulse **Code → Download ZIP**, descomprima el archivo y abra
-la terminal dentro de la carpeta descomprimida.
+### 2.3 Crear el entorno de trabajo
 
-### 3.3 Crear y activar un entorno virtual
+El entorno de trabajo (*entorno virtual*) es una carpeta donde se guardan las librerías del
+proyecto, separadas del resto del computador.
 
-Un entorno virtual mantiene las bibliotecas del proyecto separadas del resto del sistema.
-
-| Sistema | Crear | Activar |
-|---|---|---|
-| Windows (PowerShell) | `python -m venv .venv` | `.venv\Scripts\activate` |
-| Linux / macOS | `python3 -m venv .venv` | `source .venv/bin/activate` |
-
-Cuando el entorno está activo, la línea de la terminal comienza con `(.venv)`. Debe activarse cada
-vez que se abra una terminal nueva para trabajar con el proyecto.
-
-### 3.4 Instalar las dependencias
+**Windows:**
 
 ```bash
-pip install -r requirements.txt
+python -m venv .venv
+.venv\Scripts\activate
 ```
 
-La instalación descarga algo más de 100 MB y tarda pocos minutos.
-
-### 3.5 Verificar la instalación
+**Linux y macOS:**
 
 ```bash
-python -m pytest
+python3 -m venv .venv
+source .venv/bin/activate
 ```
 
-Si al final aparece un mensaje como `29 passed`, la instalación es correcta.
+Cuando el entorno está activo, la línea de la terminal empieza con `(.venv)`.
 
-## 4. Estructura del repositorio
-
-```
-AutonomousVehicleCascadeControl-MPC-LQR/
-├── models/ackermann_car.xml       Modelo del vehículo en MuJoCo
-├── configs/                       Experimentos definidos en archivos de texto (sección 5.5)
-├── run.py                         Ejecuta un archivo de configuración
-├── notebooks/                     Cuadernos de Jupyter 01 a 06 (sección 5.6)
-├── src/
-│   ├── api.py                     Funciones de alto nivel (sección 5.7)
-│   ├── components/                Componentes reutilizables
-│   │   ├── controllers/           LQR, MPC no lineal, MPC de velocidad y LQI
-│   │   ├── uncertainty/           Gemelo digital: sensores, actuadores y planta (sección 7.3)
-│   │   ├── course/                Trayectoria en ocho y utilidades geométricas
-│   │   ├── vehicle/               Modelo cinemático e interfaz con MuJoCo
-│   │   ├── visualization/         Grabación de GIF y gráficas
-│   │   ├── filters.py             Filtro paso bajo y limitador de tasa de cambio
-│   │   └── simulation_runner.py   Ciclo de simulación común
-│   └── simulations/               Programas que se ejecutan (sección 5)
-│       ├── lqr_tracking/
-│       ├── mpc_tracking/
-│       ├── cascade_mpc_lqr/
-│       ├── calibrate_eta/
-│       └── compare_controllers.py
-├── doc/                           Documentación, figuras y GIF
-├── tests/                         Pruebas automáticas
-├── results/                       Se crea al ejecutar: resultados de cada corrida
-└── requirements.txt               Lista de dependencias
-```
-
-Para usar el proyecto basta con los archivos de `configs/`, los programas de `src/simulations/`
-y los cuadernos. Los archivos de `src/components/` solo se modifican para cambiar el
-comportamiento de los controladores. La organización interna se describe en
-[ARQUITECTURA.md](ARQUITECTURA.md).
-
-## 5. Ejecución de las simulaciones
-
-Todos los comandos se ejecutan desde la carpeta raíz del repositorio, con el entorno virtual
-activo.
-
-### 5.1 Ejecutar un controlador con el visor 3D
+### 2.4 Instalar las librerías
 
 ```bash
-python src/simulations/lqr_tracking/lqr_tracking.py
-python src/simulations/mpc_tracking/mpc_tracking.py
-python src/simulations/cascade_mpc_lqr/cascade_mpc_lqr.py
+python -m pip install -r requirements.txt
 ```
 
-Al ejecutar cualquiera de ellos:
+Descarga unos 100 MB y tarda pocos minutos.
 
-1. Se abre la ventana de MuJoCo con el vehículo y la trayectoria marcada con esferas.
-2. El vehículo arranca y recorre el ocho de forma continua.
-3. La terminal muestra el estado del vehículo cada 0.5 s de simulación y un resumen al completar
-   cada vuelta (sección 6.1).
-4. La simulación continúa hasta que se cierra la ventana. Al cerrarla aparece la gráfica de la
-   vuelta con mayor error, que también se guarda en `results/`.
+### 2.5 Comprobar que todo funciona
 
-Para obtener la gráfica es necesario completar al menos una vuelta. Una vuelta dura cerca de 12 s
-con el LQR puro, 23 s con el MPC puro y 31 s con la cascada.
+```bash
+python run.py configs/cascade.yaml --headless --time 5
+```
 
-**Controles del visor:**
+Este comando simula 5 segundos sin abrir ventanas. Si al final aparece `Results written to ...`,
+la instalación está lista.
 
-| Acción | Control |
+> **Cada vez que abra una terminal nueva** para trabajar con el proyecto, entre a la carpeta
+> (`cd ...`) y active el entorno (paso 2.3, segunda línea). No hace falta repetir los demás pasos.
+
+## 3. Ver una simulación
+
+Para ver el carrito en la ventana 3D de MuJoCo, use uno de estos comandos:
+
+| Controlador | Comando |
 |---|---|
-| Girar la cámara | Arrastrar con el botón izquierdo |
-| Desplazar la cámara | Arrastrar con el botón derecho |
+| LQR | `python src/simulations/lqr_tracking/lqr_tracking.py` |
+| MPC | `python src/simulations/mpc_tracking/mpc_tracking.py` |
+| Cascada MPC + LQR | `python src/simulations/cascade_mpc_lqr/cascade_mpc_lqr.py` |
+
+Qué ocurre:
+
+1. Se abre la ventana de MuJoCo con el carrito y el camino marcado con esferas verdes.
+2. El carrito arranca solo y recorre el ocho una y otra vez.
+3. La terminal muestra cómo va el recorrido y, al completar cada vuelta, qué tan bien la hizo
+   (sección 5).
+4. Para terminar, cierre la ventana. Aparece una gráfica de la peor vuelta, que también se guarda
+   en la carpeta `results/`.
+
+Una vuelta dura cerca de **12 s** con el LQR, **23 s** con el MPC y **31 s** con la cascada. Para
+que aparezca la gráfica, deje correr al menos una vuelta completa.
+
+![Simulación de la cascada: a la izquierda, la vista 3D de MuJoCo; a la derecha, el camino visto desde arriba.](figures/visor_mujoco.png)
+
+**Cómo mover la cámara:**
+
+| Acción | Cómo |
+|---|---|
+| Girar | Arrastrar con el botón izquierdo del ratón |
+| Desplazar | Arrastrar con el botón derecho |
 | Acercar o alejar | Rueda del ratón |
 | Reiniciar la simulación | Tecla Retroceso (*Backspace*) |
-| Ocultar o mostrar los paneles laterales | Tecla Tab |
 
-Al reiniciar, el programa reubica el vehículo en el punto de partida y reinicia el conteo de vueltas.
+**Opciones útiles** (se agregan al final del comando):
 
-### 5.2 Opciones de ejecución
-
-Los tres programas aceptan las mismas opciones, que se agregan al final del comando:
-
-| Opción | Efecto |
+| Opción | Para qué |
 |---|---|
-| `--headless` | Ejecuta sin visor, más rápido que el tiempo real. Por defecto simula 60 s. |
-| `--time T` | Simula `T` segundos y termina. |
-| `--gif ARCHIVO` | Graba una animación GIF con la cámara de seguimiento y el mapa en planta. |
-| `--no-plot` | No muestra la gráfica de la peor vuelta (igual se guarda en `results/`). |
-| `--quiet` | Reduce los mensajes de la terminal. |
+| `--time 60` | Simular 60 segundos y terminar solo |
+| `--headless` | Simular sin ventana, mucho más rápido |
+| `--gif results/video.gif` | Grabar un video corto (GIF) del recorrido |
 
-Ejemplos:
+Ejemplo: `python src/simulations/mpc_tracking/mpc_tracking.py --time 40 --gif results/mpc.gif`
+
+## 4. Usar la plataforma web
+
+La plataforma web permite lanzar experimentos desde el navegador, elegir el controlador y cambiar
+parámetros sin escribir código.
+
+**1. Encender la plataforma.** En la terminal, con el entorno activo:
 
 ```bash
-# cascada durante 90 s sin visor
-python src/simulations/cascade_mpc_lqr/cascade_mpc_lqr.py --headless --time 90
-
-# GIF de 40 s del MPC puro
-python src/simulations/mpc_tracking/mpc_tracking.py --time 40 --gif results/mpc.gif
+python -m app
 ```
 
-En la grabación de GIF, cada segundo del archivo corresponde a dos segundos de simulación.
+Cuando aparezca `Uvicorn running on http://127.0.0.1:8000`, está lista. **No cierre esta terminal**
+mientras use la plataforma.
 
-### 5.3 Comparar los tres controladores
+**2. Abrir el navegador** en <http://127.0.0.1:8000>.
 
-```bash
-python src/simulations/compare_controllers.py --time 120
-```
+**3. Lanzar un experimento:**
 
-Ejecuta los tres controladores sin visor durante el tiempo indicado, con la misma métrica de error,
-y guarda en `doc/figures/` la figura comparativa, las tres peores vueltas y un archivo
-`results.json`. Además imprime una tabla resumen en la terminal. Con 120 s por controlador tarda
-algunos minutos.
+1. Elija el **controlador** y el **escenario**: *Ideal* (sin ruido) o *Gemelo digital* (con los
+   sensores y el ruido del carrito real).
+2. Escriba el **tiempo simulado** (por ejemplo, 60 s para ver al menos una vuelta).
+3. Si quiere, cambie algún parámetro y escriba una **etiqueta** para reconocer el experimento.
+4. Pulse **Lanzar experimento**.
 
-### 5.4 Calibrar la ganancia η
+**4. Ver el resultado.** La página muestra el avance y, al terminar, la tabla de resultados, las
+gráficas y los botones para descargar los datos. El enlace **Historial** reúne todos los
+experimentos realizados.
 
-```bash
-python src/simulations/calibrate_eta/calibrate_eta.py
-```
+![Resultado de un experimento en la plataforma web.](figures/plataforma_resultado.png)
 
-Identifica la ganancia entre torque y aceleración ($a = \eta\,\tau$) en el rango real de operación
-del vehículo. Imprime una prueba de desaceleración libre y una tabla de puntos de medición, y
-termina con el valor estimado (aproximadamente 261) y su dispersión. El procedimiento se explica
-en la sección 1.2 de la documentación teórica.
+**5. Apagar la plataforma.** En la terminal, presione `Ctrl + C`.
 
-### 5.5 Experimentos desde archivos de texto
+La plataforma también se puede usar desde otros programas (Python, PowerShell); eso se explica en
+el [manual de la API](MANUAL_API.md).
 
-Cada archivo de `configs/` describe un experimento completo (controlador, pista, parámetros y
-gemelo digital) en texto plano. Se ejecuta con `run.py`:
+## 5. Entender los resultados
 
-```bash
-python run.py configs/cascade.yaml                         # con visor
-python run.py configs/cascade.yaml --headless --time 30    # sin visor
-python run.py configs/cascade_digital_twin.yaml --headless --seed 3
-```
+### 5.1 La medida principal: el error lateral
 
-| Opción | Efecto |
+El **error lateral** es la distancia entre el carrito y el camino que debería seguir. Si el
+carrito va justo encima del camino, el error es cero.
+
+Para resumir una vuelta completa en un solo número se usa el **error lateral RMS**, una especie de
+promedio del error durante toda la vuelta. **Cuanto más pequeño, mejor sigue el camino.**
+
+Valores de referencia en el escenario ideal (promedio por vuelta):
+
+| Controlador | Error RMS |
 |---|---|
-| `--headless` | Ejecuta sin visor |
-| `--time T` | Reemplaza la duración del archivo (`sim.time`) |
-| `--seed S` | Reemplaza la semilla del ruido (`sim.seed`) |
-| `--out CARPETA` | Carpeta de resultados (por defecto, `results/<nombre del archivo>/`) |
-| `--gif ARCHIVO`, `--no-plot`, `--quiet` | Igual que en la sección 5.2 |
+| LQR | 0.18 cm |
+| MPC | 2.05 cm |
+| Cascada MPC + LQR | 1.37 cm |
 
-Archivos incluidos:
+Los tres controladores no recorren exactamente el mismo escenario (cambian el tamaño del ocho y la
+velocidad), así que estos números no son una comparación directa. La discusión completa está en
+[los resultados](es/5_resultados.md).
 
-| Archivo | Escenario |
-|---|---|
-| `lqr.yaml`, `mpc.yaml`, `cascade.yaml` | Nominal (igual a los programas de la sección 5.1) |
-| `*_digital_twin.yaml` | Gemelo digital completo (sección 7.3) |
-| `cascade_sensors.yaml` | Cascada con los sensores reales y actuadores ideales |
+### 5.2 Mensajes de la terminal
 
-Para un experimento nuevo, copie uno de estos archivos con otro nombre y cambie solo las claves
-necesarias; las demás toman su valor por defecto. Si una clave está mal escrita, el programa se
-detiene e indica cuáles son las válidas. La lista completa de claves está en
-[ARQUITECTURA.md, sección 6](ARQUITECTURA.md#6-archivos-de-configuración).
-
-Cada corrida escribe en la carpeta de resultados tres archivos de texto:
-
-| Archivo | Contenido |
-|---|---|
-| `timeseries.csv` | Una fila cada 2 ms: tiempo, estado real, estado estimado, comandos y error lateral. Se abre con Excel, MATLAB o Python |
-| `summary.json` | Métricas: vueltas, RMS por vuelta, error máximo, velocidad media, estabilidad |
-| `config.yaml` | Configuración exacta usada, para repetir el experimento |
-
-### 5.6 Cuadernos de Jupyter
-
-La carpeta `notebooks/` contiene seis cuadernos que usan las funciones del proyecto para explicar
-y probar cada parte, con texto, ecuaciones y gráficas:
-
-| Cuaderno | Contenido |
-|---|---|
-| `01_modelo_vehiculo` | Modelo MuJoCo, interfaz con el vehículo, validación del modelo de bicicleta, calibración de η, pista |
-| `02_lqr` | Ganancia de Riccati, estabilidad, simulación, sensibilidad al retardo |
-| `03_mpc` | Problema de optimización, horizonte predicho, simulación, costo computacional |
-| `04_cascada` | Tabla de ganancias del LQI, MPC de velocidad en forma cerrada, simulación |
-| `05_ruido_y_robustez` | Gemelo digital y análisis de Monte Carlo de los tres controladores |
-| `06_comparacion` | Comparación, resultados en texto y uso de la línea de comandos |
-
-Para abrirlos:
-
-```bash
-jupyter lab notebooks/
-```
-
-En JupyterLab, abra un cuaderno y ejecute *Run → Run All Cells*. También se pueden ver con sus
-resultados directamente en GitHub, sin instalar nada, o abrirse en Visual Studio Code.
-
-### 5.7 Desde Python
-
-Las funciones de `src/api.py` permiten usar el proyecto desde cualquier script o cuaderno:
-
-```python
-from src.api import simulate, summarize, save_results
-
-res = simulate("configs/cascade.yaml", time=40)                     # simulación sin visor
-print(summarize(res))                                               # métricas
-res2 = simulate("configs/cascade.yaml", overrides={"params": {"Qi": 80.0}})   # cambiar un parámetro
-save_results(res2, "results/prueba_Qi")                              # guardar como texto
-```
-
-La referencia completa de funciones está en [ARQUITECTURA.md, sección 7](ARQUITECTURA.md#7-interfaz-de-python).
-
-## 6. Interpretación de los resultados
-
-### 6.1 Mensajes de la terminal
-
-Durante la simulación aparece una línea como esta cada 0.5 s:
+Durante la simulación aparece cada medio segundo una línea como esta:
 
 ```
 [MPC+LQR] t= 12.50s | v=0.24 m/s | steer=  -8.3 deg | torque= 0.0031 N*m | e_lat=  0.85 cm
 ```
 
-| Campo | Significado |
+| Dato | Qué significa |
 |---|---|
-| `t` | Tiempo de simulación |
-| `v` | Velocidad del vehículo |
-| `steer` | Ángulo de dirección aplicado a los servos |
-| `torque` | Torque aplicado a cada motor trasero |
-| `e_lat` | Error lateral respecto al punto más cercano de la trayectoria (positivo: la trayectoria está a la izquierda) |
+| `t` | Tiempo transcurrido en la simulación |
+| `v` | Velocidad del carrito |
+| `steer` | Cuánto están giradas las ruedas delanteras |
+| `torque` | Fuerza que hacen los motores |
+| `e_lat` | Error lateral en ese instante |
 
-Al completar cada vuelta:
+Al terminar cada vuelta aparece el resumen:
 
 ```
 [LAP COMPLETE] #2 | lateral RMS error: 1.437 cm | samples: 15421
 ```
 
-El **error lateral RMS** es la raíz del promedio de los errores al cuadrado durante la vuelta. Es la
-métrica principal del proyecto: cuanto menor, mejor sigue el vehículo la trayectoria.
+Es decir: vuelta número 2, error RMS de 1.437 cm.
 
-### 6.2 Gráfica de la peor vuelta
+### 5.3 La gráfica de la peor vuelta
 
-Muestra la trayectoria de referencia (línea discontinua azul) y la recorrida por el vehículo en la
-vuelta con mayor error RMS (línea roja), con el inicio y el fin de la vuelta marcados. Las zonas
-donde las dos líneas se separan indican dónde el controlador tiene más dificultad, típicamente en
-los lóbulos y en el cruce central.
+Muestra el camino (línea azul discontinua) y lo que recorrió el carrito en la vuelta con más error
+(línea roja). Donde las dos líneas se separan es donde al controlador le cuesta más, normalmente
+en las curvas y en el cruce del centro.
 
-### 6.3 Figura comparativa y `results.json`
+![Ejemplo de gráfica de la peor vuelta (cascada MPC + LQR).](figures/worst_lap_mpc_lqr.png)
 
-La figura `doc/figures/comparison.png` muestra, arriba, la peor vuelta de cada controlador y, abajo,
-la evolución del error lateral y de la velocidad en el tiempo. El archivo `results.json` contiene,
-para cada controlador, el número de vueltas, el RMS medio y el de la peor vuelta, el error máximo
-y la velocidad media.
+### 5.4 Archivos de resultados
 
-Las tres simulaciones no usan exactamente el mismo escenario (tamaño de la pista, perfil de
-velocidad y límites de torque). Antes de comparar los números, consulte la discusión en
-[`doc/es/5_resultados.md`](es/5_resultados.md).
+Cuando se simula sin ventana (`--headless`) o desde la plataforma web, se guardan tres archivos:
 
-## 7. Modificación de parámetros
-
-### 7.1 Parámetros de cada simulación
-
-La forma recomendada de cambiar parámetros es el bloque `params` de un archivo de configuración
-(sección 5.5): no requiere tocar el código y deja registro del experimento. Por ejemplo, para la
-cascada con un horizonte más largo y un perfil de velocidad más rápido:
-
-```yaml
-controller: cascade
-params:
-  horizon: 20
-  v_max_profile: 0.45
-```
-
-Parámetros principales (los valores por defecto están en el diccionario `DEFAULT_PARAMS` al inicio
-de cada programa de `src/simulations/`, con un comentario por parámetro):
-
-| Controlador | Parámetro | Valor | Efecto |
-|---|---|---|---|
-| `lqr` | `v_target` | 0.5 | Velocidad de referencia constante [m/s] |
-| | `lookahead` | 0.05 | Distancia de anticipación sobre la trayectoria [m] |
-| | `max_steer_deg` | 20 | Límite del ángulo de dirección [°] |
-| | `eta` | 8.0 | Ganancia η del modelo del LQR |
-| `mpc` | `horizon` | 12 | Pasos del horizonte de predicción |
-| | `decimation` | 25 | Cada cuántos pasos de física se resuelve el MPC (25 × 2 ms = 50 ms) |
-| | `eta` | 115.6 | Ganancia η del modelo del MPC |
-| | `u_min`, `u_max` | −0.020, 0.012 | Límites de torque [N·m] |
-| | `v_max_profile`, `v_min_profile` | 0.45, 0.15 | Velocidades máxima y mínima del perfil [m/s] |
-| `cascade` | `horizon` | 10 | Pasos del horizonte del MPC de velocidad |
-| | `decimation` | 10 | Periodo del MPC de velocidad (10 × 2 ms = 20 ms) |
-| | `eta` | 260.8 | Ganancia η calibrada |
-| | `v_max_profile`, `v_min_profile` | 0.38, 0.20 | Velocidades máxima y mínima del perfil [m/s] |
-| | `lookahead_straight`, `lookahead_curve` | 0.05, 0.025 | Anticipación en tramos abiertos y en curvas cerradas [m] |
-
-La trayectoria se define en el bloque `track`: `scale` cambia el tamaño del ocho (en metros) y
-`num_points` el número de puntos.
-
-### 7.2 Pesos de los controladores
-
-Los pesos $Q$ y $R$ también se configuran en el bloque `params`:
-
-| Controlador | Claves | Valores por defecto |
+| Archivo | Qué contiene | Se abre con |
 |---|---|---|
-| `lqr` (LQR puro) | `Q`, `R` | `Q: [12, 35, 15, 1]`, `R: [12, 9]` |
-| `mpc` (MPC puro) | `weights: {Q_pos, Q_yaw, Q_v, R_steer, R_accel, R_dsteer, R_daccel}` | 4.5, 2.0, 6.0, 1.0, 0.05, 8.0, 6.0 |
-| `cascade`, dirección (LQI) | `Q_lat`, `Q_yaw`, `Qi`, `R` | 200, 20, 40, 1 |
-| `cascade`, velocidad (MPC) | `q_v`, `r_u` | 10, 0.1 |
+| `timeseries.csv` | Todos los datos del recorrido, cada 2 milisegundos | Excel, MATLAB o Python |
+| `summary.json` | El resumen: vueltas, errores y velocidad media | Cualquier editor de texto |
+| `config.yaml` | Los parámetros exactos usados, para repetir el experimento | Cualquier editor de texto |
 
-Como regla general, aumentar un peso de $Q$ penaliza más ese error y aumentar un peso de $R$
-produce acciones de control más suaves. El cuaderno 02 muestra un ejemplo.
+## 6. Cambiar un parámetro
 
-### 7.3 Gemelo digital: ruido e incertidumbre
+La forma más fácil es la **plataforma web** (sección 4): el formulario muestra los parámetros
+principales con sus valores, y basta con escribir uno nuevo.
 
-El bloque `uncertainty` de un archivo de configuración acerca la simulación al vehículo real.
-Con `enabled: false` (valor por defecto) la simulación es ideal; con `enabled: true` se activan:
+Sin la plataforma, se usan los **archivos de configuración** de la carpeta `configs/`. Son archivos
+de texto que describen un experimento. Ejemplo para que la cascada vaya más despacio:
 
-| Efecto | Claves | Qué representa |
-|---|---|---|
-| Estimación del estado | `estimator: odometry` | El controlador no ve la posición real, sino la que estima integrando el giroscopio y el encoder AS5600 |
-| Encoder | `encoder.bits`, `encoder.speed_window` | Resolución de 12 bits y derivación de la velocidad |
-| Giroscopio | `gyro.noise_density_dps`, `gyro.bandwidth_hz`, `gyro.bias_std_dps` | Ruido y sesgo de la IMU |
-| Servo SG90 | `servo.update_rate_hz`, `servo.deadband_deg`, `servo.max_speed_dps` | Refresco PWM de 50 Hz, banda muerta y velocidad máxima |
-| Motores | `motor.noise_rel`, `motor.delay_steps` | Ruido y retardo del torque |
-| Planta | `plant.mass_std`, `plant.friction_std`, `plant.motor_gain_std`, `plant.lateral_force_std` | Variación de masa, fricción y ganancia; fuerza lateral aleatoria |
+1. Copie `configs/cascade.yaml` con otro nombre, por ejemplo `configs/mi_prueba.yaml`.
+2. Ábralo con un editor de texto (Bloc de notas, VS Code) y cambie el valor:
 
-Los valores por defecto provienen de hojas de datos o son estimaciones (ver
-[ARQUITECTURA.md, sección 5](ARQUITECTURA.md#5-modelo-de-incertidumbre-gemelo-digital)); deben
-reemplazarse por mediciones del vehículo real cuando estén disponibles. La semilla `sim.seed`
-define la realización del ruido: con la misma semilla el resultado se repite exactamente, y con
-otra se obtiene una realización distinta. El cuaderno 05 analiza el efecto de cada fuente.
+   ```yaml
+   v_max_profile: 0.30          # antes: 0.38
+   ```
 
-Con el gemelo activo, `timeseries.csv` incluye también el estado estimado (`x_est`, `y_est`,
-`yaw_est`, `v_est`) y los comandos realmente aplicados (`delta_applied`, `torque_applied`), y
-`summary.json` indica si el vehículo se salió de la pista (`lost_track_at_s`) o si la simulación
-divergió (`unstable_at_s`).
+3. Guarde y ejecute:
 
-### 7.4 Después de modificar
+   ```bash
+   python run.py configs/mi_prueba.yaml
+   ```
 
-Ejecute `python -m pytest`. Si alguna prueba falla después de un cambio, el mensaje indica cuál y
-por qué; las pruebas de lazo cerrado verifican, por ejemplo, que el error lateral se mantenga
-acotado y que los actuadores respeten sus límites.
+Para simular sin ventana y guardar los resultados como archivos, agregue `--headless`.
 
-## 8. Pruebas automáticas
+Si un nombre está mal escrito, el programa se detiene y muestra la lista de nombres válidos. La
+lista completa de parámetros y lo que hace cada uno está en
+[ARQUITECTURA.md, sección 6](ARQUITECTURA.md#6-archivos-de-configuración).
 
-La carpeta `tests/` contiene 51 pruebas que verifican:
+## 7. Problemas frecuentes
 
-- los filtros y las utilidades geométricas (longitud de arco, curvatura, error lateral, conteo de vueltas);
-- la estabilidad de las ganancias LQR y LQI y el signo correcto de la dirección;
-- que la ganancia del LQR coincide con la ecuación (16) del documento técnico;
-- que el MPC de velocidad en forma cerrada coincide con la solución numérica;
-- simulaciones cortas de los tres controladores en lazo cerrado;
-- que la calibración reproduce $\eta \approx 260.8$;
-- que todos los archivos de configuración son válidos y que los nominales reproducen exactamente los programas;
-- los modelos de sensores, actuadores y planta, y que el ruido se repite con la misma semilla.
+| Problema | Solución |
+|---|---|
+| `python` no se reconoce como comando | Reinstale Python marcando **"Add python.exe to PATH"**, o use `py` en lugar de `python`. |
+| PowerShell no deja activar el entorno (error de permisos o *execution policy*) | Ejecute una vez `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned` y vuelva a activarlo. |
+| `ModuleNotFoundError: No module named '...'` (por ejemplo `mujoco` o `uvicorn`) | Faltan librerías o el entorno no está activo. Active el entorno (2.3) y ejecute `python -m pip install -r requirements.txt`. |
+| La ventana de MuJoCo no abre o da un error de gráficos (OpenGL) | Actualice el controlador de la tarjeta de video, o simule sin ventana con `--headless`. |
+| Aparece un texto largo sobre "Ipopt" al iniciar el MPC | Es un mensaje informativo normal; no es un error. |
+| `No full lap completed - no worst-lap figure` | Cerró la ventana antes de completar una vuelta. Déjela correr más tiempo (sección 3). |
+| El MPC va más lento que el tiempo real | Es normal en algunos computadores. Use `--headless` para obtener los resultados más rápido. |
+| `unknown key ...` al usar un archivo de configuración | Un nombre está mal escrito. El mensaje muestra los nombres válidos. |
+| `simulation became unstable ...` | La simulación se volvió inestable (pasa, por ejemplo, con el LQR en el gemelo digital). Es un resultado del experimento, no una falla del programa. |
+| La página `http://127.0.0.1:8000` no abre | La plataforma no está encendida. Ejecute `python -m app` y deje esa terminal abierta. |
 
-Se ejecutan con `python -m pytest` (agregue `-v` para ver cada prueba). Los cuadernos se ejecutan
-de principio a fin con `python -m pytest --nbmake notebooks/`. En GitHub ambos se ejecutan
-automáticamente con cada cambio subido al repositorio, en Windows y Ubuntu; el resultado se ve en la
-pestaña **Actions** y en el indicador *CI* del README.
+Si el problema continúa, abra un *issue* en la pestaña **Issues** del repositorio con el comando que
+ejecutó y el mensaje de error completo.
 
-## 9. Solución de problemas
+## 8. Referencia rápida
 
-| Problema | Causa probable | Solución |
-|---|---|---|
-| `python` no se reconoce como comando | Python no está en el PATH | Reinstale Python marcando "Add python.exe to PATH", o use `py` en lugar de `python` |
-| PowerShell no permite ejecutar `activate` | Política de ejecución de scripts de Windows | Ejecute una vez `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned` y vuelva a activar |
-| `ModuleNotFoundError: No module named 'mujoco'` (u otra biblioteca) | El entorno virtual no está activo o faltan dependencias | Active el entorno (sección 3.3) y ejecute `pip install -r requirements.txt` |
-| La ventana del visor no abre o se cierra con un error de OpenGL | Controlador de video desactualizado o sesión remota sin gráficos | Actualice el controlador de video o use `--headless` |
-| Error al grabar GIF en un Linux sin pantalla | No hay contexto gráfico | Ejecute antes `export MUJOCO_GL=osmesa` (o `egl`) |
-| Aparece un recuadro de texto sobre "Ipopt" al iniciar el MPC | Mensaje informativo del optimizador | Es normal; no indica un error |
-| "No full lap completed - no worst-lap figure" | La simulación se cerró antes de completar una vuelta | Deje correr la simulación más tiempo (sección 5.1) |
-| El MPC puro va más lento que el tiempo real | El optimizador no alcanza el ritmo en ese equipo | Es esperable en equipos modestos; use `--headless` para obtener los resultados |
-| `KeyError: unknown key ...` al ejecutar un archivo de configuración | Una clave está mal escrita | El mensaje muestra la lista de claves válidas; corrija el nombre |
-| "simulation became unstable at t = ... s - stopped" | La simulación divergió (por ejemplo, el LQR puro con el gemelo digital) | Es un resultado del experimento, no un error del programa; queda registrado en `summary.json` |
-| `jupyter` no se reconoce como comando | Dependencias instaladas antes de esta versión | Ejecute de nuevo `pip install -r requirements.txt` |
-| Los valores de RMS difieren ligeramente de los del documento | Versión de MuJoCo o duración de la corrida distintas | Las diferencias de pocas centésimas de centímetro son normales |
-
-Si el problema persiste, abra un *issue* en la pestaña **Issues** del repositorio con el comando
-ejecutado y el mensaje de error completo.
-
-## 10. Referencia rápida de comandos
+**Comandos más usados** (desde la carpeta del proyecto, con el entorno activo):
 
 | Tarea | Comando |
 |---|---|
 | Activar el entorno (Windows) | `.venv\Scripts\activate` |
 | Activar el entorno (Linux/macOS) | `source .venv/bin/activate` |
-| LQR puro | `python src/simulations/lqr_tracking/lqr_tracking.py` |
-| MPC puro | `python src/simulations/mpc_tracking/mpc_tracking.py` |
-| Cascada MPC + LQR | `python src/simulations/cascade_mpc_lqr/cascade_mpc_lqr.py` |
-| Sin visor, 60 s | agregar `--headless` |
-| Grabar GIF | agregar `--gif results/nombre.gif --time 40` |
-| Comparar controladores | `python src/simulations/compare_controllers.py --time 120` |
-| Calibrar η | `python src/simulations/calibrate_eta/calibrate_eta.py` |
-| Experimento desde archivo de texto | `python run.py configs/cascade.yaml --headless` |
-| Gemelo digital | `python run.py configs/cascade_digital_twin.yaml --headless` |
-| Cuadernos | `jupyter lab notebooks/` |
-| Pruebas | `python -m pytest` |
-| Ejecutar todos los cuadernos | `python -m pytest --nbmake notebooks/` |
-| Actualizar el proyecto | `git pull` |
+| Ver el LQR | `python src/simulations/lqr_tracking/lqr_tracking.py` |
+| Ver el MPC | `python src/simulations/mpc_tracking/mpc_tracking.py` |
+| Ver la cascada | `python src/simulations/cascade_mpc_lqr/cascade_mpc_lqr.py` |
+| Simular un archivo de configuración | `python run.py configs/cascade.yaml` |
+| Ver el gemelo digital | `python run.py configs/cascade_digital_twin.yaml` |
+| Comparar los tres controladores | `python src/simulations/compare_controllers.py --time 120` |
+| Encender la plataforma web | `python -m app` y abrir <http://127.0.0.1:8000> |
+| Actualizar el proyecto (con Git) | `git pull` |
+
+**Para saber más:**
+
+| Documento | Contenido |
+|---|---|
+| [Manual de la API](MANUAL_API.md) | Usar la plataforma desde Python o PowerShell |
+| [Arquitectura del software](ARQUITECTURA.md) | Cómo está organizado el código, todos los parámetros, el gemelo digital y las pruebas |
+| [Plataforma web](PLATAFORMA_WEB.md) | Cómo funciona la plataforma y cómo publicarla en internet |
+| [Cuadernos de Jupyter](../notebooks/README.md) | Explicaciones paso a paso con código y gráficas |
+| [Teoría de los controladores](es/1_vehiculo_y_pista.md) | Modelo del vehículo, LQR, MPC, cascada y resultados |
+| [Documento técnico (PDF)](LQR_MPC_Cascada_desarrollo_matematico.pdf) | Desarrollo matemático completo |

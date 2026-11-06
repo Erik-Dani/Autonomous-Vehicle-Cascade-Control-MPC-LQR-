@@ -1,0 +1,200 @@
+# Plataforma web de experimentación
+
+[Volver al README](../README_es.md) · [Arquitectura](ARQUITECTURA.md) · [Manual de usuario](MANUAL_USUARIO.md)
+
+La plataforma permite lanzar simulaciones de los tres controladores desde el navegador, sin
+instalar nada en el equipo del usuario, y consultarlas desde cualquier programa por medio de una
+API JSON. Se compone de dos partes que viven en la misma aplicación:
+
+* **Interfaz web** (FastHTML + HTMX): formulario, progreso, resultados, historial y descargas.
+* **API** (FastAPI): las mismas operaciones para scripts, cuadernos u otros servicios, con
+  documentación interactiva en `/docs`.
+
+Esta es la **versión 0.1**: la más simple que funciona de punta a punta. Cada pieza se puede
+reemplazar después sin tocar las demás (sección 7).
+
+## Contenido
+
+1. [Arquitectura](#1-arquitectura)
+2. [Ejecución local](#2-ejecución-local)
+3. [Uso desde el navegador](#3-uso-desde-el-navegador)
+4. [Uso de la API](#4-uso-de-la-api)
+5. [Configuración del servidor](#5-configuración-del-servidor)
+6. [Publicación en línea con Docker](#6-publicación-en-línea-con-docker)
+7. [Límites de esta versión y cómo crecer](#7-límites-de-esta-versión-y-cómo-crecer)
+
+## 1. Arquitectura
+
+```
+Navegador ─► Interfaz (FastHTML, /) ─┐
+Script    ─► API (FastAPI, /api) ────┴─► validación ─► cola ─► proceso trabajador ─► results/web/<id>/
+                                                                (src/api.simulate)
+```
+
+| Pieza | Archivo | Función |
+|---|---|---|
+| Aplicación | `app/main.py` | Une la API y la interfaz en una sola aplicación ASGI |
+| API | `app/api.py` | Rutas JSON bajo `/api` |
+| Interfaz | `app/ui.py` | Páginas en español; usa la misma cola que la API |
+| Validación | `app/schemas.py` | Modelo de la petición y control de los parámetros |
+| Cola | `app/jobs.py` | Crea la carpeta del experimento y lo encola en un grupo de procesos |
+| Trabajador | `app/worker.py` | Ejecuta la simulación y escribe el estado y los resultados |
+| Gráfica | `app/plots.py` | Trayectoria, error lateral y velocidad (SVG) |
+| Ajustes | `app/settings.py` | Valores leídos de variables de entorno |
+
+Principios de diseño:
+
+* **El núcleo no cambia.** La plataforma solo llama a `src/api.py` (`load_config`, `simulate`,
+  `summarize`, `save_results`). Un experimento web da el mismo resultado que `run.py` con la misma
+  configuración y semilla.
+* **Solo se modifican parámetros existentes.** Cada cambio debe corresponder a una clave de la
+  configuración base y tener su mismo tipo (número, entero, lista de igual longitud, booleano).
+  No se aceptan archivos ni código del usuario.
+* **Reproducibilidad.** Cada experimento guarda la petición, la configuración completa usada, la
+  semilla y los resultados en su carpeta.
+* **Estado en disco.** El servidor no guarda nada en memoria que no pueda reconstruir; el
+  historial sobrevive a un reinicio.
+
+Cada experimento queda en `results/web/<id>/`:
+
+| Archivo | Contenido |
+|---|---|
+| `request.json` | Lo que se pidió (controlador, escenario, tiempo, semilla y cambios) |
+| `status.json` | Estado (`queued`, `running`, `done`, `error`), progreso, tiempos y resumen |
+| `config.yaml` | Configuración completa usada |
+| `timeseries.csv` | Series de tiempo (mismas columnas que `run.py`) |
+| `summary.json` | Métricas escalares y RMS de cada vuelta |
+| `plot.svg` | Figura del experimento |
+
+## 2. Ejecución local
+
+Con el entorno del proyecto activo (las dependencias ya están en `requirements.txt`):
+
+```bash
+python -m app
+```
+
+y se abre <http://127.0.0.1:8000>. Para aceptar conexiones de otros equipos de la red:
+
+```bash
+python -m app --host 0.0.0.0 --port 8000
+```
+
+## 3. Uso desde el navegador
+
+1. **Nuevo experimento** (`/`): se elige el controlador y el escenario (ideal o gemelo digital),
+   el tiempo simulado, la semilla y una etiqueta opcional. El formulario muestra los parámetros
+   principales con sus valores por defecto; al cambiar de controlador o escenario se actualizan.
+2. Al lanzar, la página del experimento muestra la posición en la cola y el progreso.
+3. Al terminar aparecen la tabla de métricas, la figura, las descargas (CSV, JSON, YAML) y la
+   configuración completa. *Repetir con otros parámetros* abre el formulario con los mismos valores.
+4. **Historial** (`/experiments`): todos los experimentos, del más reciente al más antiguo.
+
+| Formulario | Resultado |
+|---|---|
+| ![](figures/plataforma_formulario.png) | ![](figures/plataforma_resultado.png) |
+
+Una vuelta completa tarda unos 12 s con el LQR puro, 23 s con el MPC puro y 31 s con la cascada;
+las métricas por vuelta solo aparecen si la simulación dura al menos una vuelta.
+
+## 4. Uso de la API
+
+El [manual de la API](MANUAL_API.md) ([PDF](Manual_API.pdf)) explica su uso paso a paso, con
+ejemplos. Aquí se resume.
+
+La documentación interactiva está en `/docs` (se pueden probar las rutas desde el navegador).
+
+| Método | Ruta | Descripción |
+|---|---|---|
+| `GET` | `/api/health` | Estado del servidor y límites |
+| `GET` | `/api/controllers` | Configuración por defecto de cada controlador y escenario |
+| `POST` | `/api/experiments` | Encola un experimento; responde `202` con su `id` |
+| `GET` | `/api/experiments` | Lista de experimentos |
+| `GET` | `/api/experiments/{id}` | Estado, progreso y resumen |
+| `GET` | `/api/experiments/{id}/files/{nombre}` | `timeseries.csv`, `summary.json`, `config.yaml` o `plot.svg` |
+
+Cuerpo de `POST /api/experiments` (todos los campos son opcionales):
+
+```json
+{
+  "controller": "cascade",
+  "scenario": "digital_twin",
+  "time": 60,
+  "seed": 3,
+  "label": "servo a 100 Hz",
+  "params": {"Qi": 80},
+  "uncertainty": {"servo": {"update_rate_hz": 100}}
+}
+```
+
+Las claves válidas de `params` y `uncertainty` son las que devuelve `GET /api/controllers`.
+Una clave desconocida o un valor de otro tipo produce un error `422` con el motivo.
+
+Ejemplo desde Python (cuaderno o script):
+
+```python
+import time, io
+import httpx, pandas as pd
+
+URL = "http://127.0.0.1:8000"
+job = httpx.post(f"{URL}/api/experiments", json={"controller": "mpc", "time": 30}).json()
+while (s := httpx.get(f"{URL}/api/experiments/{job['id']}").json())["state"] not in ("done", "error"):
+    time.sleep(1)
+print(s["summary"])
+df = pd.read_csv(io.StringIO(httpx.get(f"{URL}{job['links']['files']['timeseries.csv']}").text))
+```
+
+Ejemplo con `curl`:
+
+```bash
+curl -X POST http://127.0.0.1:8000/api/experiments \
+     -H "Content-Type: application/json" \
+     -d '{"controller": "lqr", "time": 20, "params": {"v_target": 0.4}}'
+```
+
+## 5. Configuración del servidor
+
+Todo se ajusta con variables de entorno; ninguna es obligatoria.
+
+| Variable | Por defecto | Descripción |
+|---|---|---|
+| `HOST` / `PORT` | `127.0.0.1` / `8000` | Dirección y puerto |
+| `PLATFORM_RESULTS_DIR` | `results/web` | Carpeta de los experimentos |
+| `PLATFORM_WORKERS` | `1` | Simulaciones simultáneas (≤ número de núcleos) |
+| `PLATFORM_MAX_QUEUE` | `20` | Experimentos en cola o en curso permitidos |
+| `PLATFORM_MAX_TIME` | `120` | Tiempo simulado máximo por experimento [s] |
+| `PLATFORM_SECRET` | fijo | Clave de las cookies de sesión (cambiarla en producción) |
+
+El servidor debe correr con **un solo proceso de uvicorn**: las simulaciones ya se ejecutan en
+sus propios procesos (`PLATFORM_WORKERS`).
+
+## 6. Publicación en línea con Docker
+
+El `Dockerfile` de la raíz construye una imagen con solo lo necesario para el servidor
+(`requirements-web.txt`, `models/`, `configs/`, `src/` y `app/`):
+
+```bash
+docker build -t mpc-lqr-platform .
+docker run -p 8000:8000 -v mpc_lqr_data:/data mpc-lqr-platform
+```
+
+El volumen `/data` conserva los experimentos entre reinicios del contenedor. La misma imagen
+sirve para un servidor de la universidad o para un servicio en la nube que ejecute contenedores
+(definiendo `PORT` si el servicio lo exige). htmx y Pico CSS se sirven desde `app/static`, por lo
+que la interfaz no depende de servicios externos.
+
+Recursos orientativos: con `PLATFORM_WORKERS=1`, 1 núcleo y 1 GB de RAM bastan. Una simulación de
+60 s tarda entre 5 y 15 s de cómputo según el controlador.
+
+## 7. Límites de esta versión y cómo crecer
+
+| Aspecto | Versión 0.1 | Siguiente paso posible |
+|---|---|---|
+| Cola | Grupo de procesos dentro del servidor | Cola dedicada (Redis + RQ o Celery) con trabajadores en otras máquinas |
+| Almacenamiento | Carpetas con archivos de texto | Base de datos (SQLite o PostgreSQL) para buscar y filtrar |
+| Acceso | Abierto, protegido solo por los límites de tiempo y de cola | Inicio de sesión con cuentas institucionales y cuotas por usuario |
+| Funciones | Lanzar, ver y descargar | Comparar experimentos, Monte Carlo, GIF del recorrido, borrar experimentos |
+| Limpieza | Manual (borrar carpetas de `results/web`) | Borrado automático de experimentos antiguos |
+
+Como la API y la interfaz solo usan `JobManager` (`app/jobs.py`), cambiar la cola o el
+almacenamiento no afecta a las rutas ni a las páginas.

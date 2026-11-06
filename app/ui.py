@@ -1,0 +1,378 @@
+"""
+Web interface (FastHTML + HTMX), in Spanish.
+
+    /                      form to launch an experiment (``?from=<id>`` copies a previous one)
+    /experiments           history of experiments
+    /experiments/{id}      progress and results of one experiment
+
+The pages use the same ``JobManager`` as the JSON API, so an experiment launched
+from a script appears here and vice versa.
+"""
+
+import json
+import os
+from datetime import datetime
+
+from fasthtml.common import (A, Article, Button, Code, Details, Div, Fieldset, Footer, Form, H1, H3,
+                             Header, Img, Input, Label, Legend, Li, Main, Nav, Option, P, Pre,
+                             Progress, Select, Small, Span, Strong, Style, Summary, Table, Tbody, Td,
+                             Th, Thead, Title, Tr, Ul, FastHTML, Link, Meta, Script)
+from starlette.staticfiles import StaticFiles
+from starlette.responses import RedirectResponse
+
+from app import settings
+from app.jobs import QueueFull
+from app.schemas import ExperimentRequest
+from src.api import load_config
+
+STATIC_DIR = os.path.join(os.path.dirname(__file__), "static")
+CONTROLLERS = {"cascade": "Cascada MPC + LQR", "lqr": "LQR puro", "mpc": "MPC puro"}
+SCENARIOS = {"nominal": "Ideal (estado exacto)", "digital_twin": "Gemelo digital (sensores, servo y ruido)"}
+STATES = {"queued": "En cola", "running": "Simulando", "done": "Terminado", "error": "Error"}
+
+# editable fields shown in the form: (path in the configuration, label)
+FIELDS = {
+    "lqr": [
+        ("params.v_target", "Velocidad objetivo [m/s]"),
+        ("params.eta", "η, ganancia torque → aceleración"),
+        ("params.max_torque", "Torque máximo [N·m]"),
+        ("params.lookahead", "Anticipación [m]"),
+        ("params.Q", "Q: pesos de e_x, e_y, e_ψ, e_v"),
+        ("params.R", "R: pesos de δ y τ"),
+    ],
+    "mpc": [
+        ("params.horizon", "Horizonte N [pasos]"),
+        ("params.eta", "η, ganancia torque → aceleración"),
+        ("params.v_max_profile", "Perfil: velocidad máxima [m/s]"),
+        ("params.v_min_profile", "Perfil: velocidad mínima [m/s]"),
+        ("params.weights.Q_pos", "Peso de la posición"),
+        ("params.weights.Q_yaw", "Peso del rumbo"),
+        ("params.weights.Q_v", "Peso de la velocidad"),
+        ("params.weights.R_steer", "Peso de la dirección"),
+        ("params.weights.R_accel", "Peso de la aceleración"),
+        ("params.weights.R_dsteer", "Peso de la variación de dirección"),
+        ("params.weights.R_daccel", "Peso de la variación de aceleración"),
+    ],
+    "cascade": [
+        ("params.horizon", "MPC de velocidad: horizonte N"),
+        ("params.eta", "η, ganancia torque → aceleración"),
+        ("params.q_v", "MPC: peso del error de velocidad"),
+        ("params.r_u", "MPC: peso del torque"),
+        ("params.v_max_profile", "Perfil: velocidad máxima [m/s]"),
+        ("params.v_min_profile", "Perfil: velocidad mínima [m/s]"),
+        ("params.Q_lat", "LQI: peso del error lateral"),
+        ("params.Q_yaw", "LQI: peso del error de rumbo"),
+        ("params.Qi", "LQI: peso de la integral"),
+        ("params.R", "LQI: peso de la dirección"),
+        ("params.lookahead_straight", "Anticipación en recta [m]"),
+        ("params.lookahead_curve", "Anticipación en curva [m]"),
+    ],
+}
+TWIN_FIELDS = [
+    ("uncertainty.servo.update_rate_hz", "Servo: frecuencia de actualización [Hz]"),
+    ("uncertainty.servo.deadband_deg", "Servo: banda muerta [°]"),
+    ("uncertainty.gyro.noise_density_dps", "Giroscopio: densidad de ruido [°/s/√Hz]"),
+    ("uncertainty.gyro.bias_std_dps", "Giroscopio: sesgo (σ) [°/s]"),
+    ("uncertainty.motor.noise_rel", "Motor: ruido relativo"),
+    ("uncertainty.plant.mass_std", "Planta: variación de masa (σ relativa)"),
+    ("uncertainty.plant.friction_std", "Planta: variación de fricción (σ relativa)"),
+]
+SUMMARY = [
+    ("laps", "Vueltas completas", "{:d}"),
+    ("mean_lap_rms_cm", "RMS medio por vuelta [cm]", "{:.3f}"),
+    ("worst_lap_rms_cm", "RMS de la peor vuelta [cm]", "{:.3f}"),
+    ("rms_cm", "RMS de toda la corrida [cm]", "{:.3f}"),
+    ("max_abs_error_cm", "Error lateral máximo [cm]", "{:.3f}"),
+    ("mean_speed", "Velocidad media [m/s]", "{:.3f}"),
+    ("final_estimation_error_cm", "Error final de la estimación de posición [cm]", "{:.2f}"),
+    ("lost_track_at_s", "Se salió de la pista en t [s]", "{:.2f}"),
+    ("unstable_at_s", "Inestabilidad numérica en t [s]", "{:.2f}"),
+]
+
+CSS = """
+:root { --pico-font-size: 100%; }
+main.container { max-width: 1100px; }
+header nav { border-bottom: 1px solid var(--pico-muted-border-color); margin-bottom: 1.5rem; }
+.fields { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 0 1rem; }
+.fields label { font-size: .85rem; }
+.error { color: var(--pico-del-color); }
+.state-done { color: #1baf7a; } .state-error { color: #d03b3b; } .state-running, .state-queued { color: #eb6834; }
+.summary td:last-child { text-align: right; font-variant-numeric: tabular-nums; }
+figure img { width: 100%; background: #fff; border-radius: .4rem; }
+pre { max-height: 22rem; overflow: auto; font-size: .8rem; }
+"""
+
+
+# ------------------------------------------------------------------------------
+# helpers
+# ------------------------------------------------------------------------------
+def Grid(*children, **kw):
+    """Pico CSS grid (equal columns that stack on narrow screens)."""
+    return Div(*children, cls="grid", **kw)
+
+
+def _get(cfg, path):
+    for k in path.split("."):
+        cfg = cfg[k]
+    return cfg
+
+
+def _set(d, path, value):
+    *head, last = path.split(".")
+    for k in head:
+        d = d.setdefault(k, {})
+    d[last] = value
+
+
+def _fmt(v):
+    if isinstance(v, list):
+        return ", ".join(f"{x:g}" for x in v)
+    return f"{v:g}" if isinstance(v, float) else str(v)
+
+
+def _parse(text, ref, label):
+    text = (text or "").strip()
+    try:
+        if isinstance(ref, list):
+            vals = [float(x) for x in text.replace(";", ",").split(",") if x.strip()]
+            if len(vals) != len(ref):
+                raise ValueError
+            return vals
+        if isinstance(ref, int) and not isinstance(ref, bool):
+            return int(float(text))
+        return float(text)
+    except ValueError:
+        n = f" ({len(ref)} números separados por coma)" if isinstance(ref, list) else ""
+        raise ValueError(f"valor no válido en «{label}»{n}")
+
+
+def _when(ts):
+    return datetime.fromtimestamp(ts).strftime("%Y-%m-%d %H:%M") if ts else ""
+
+
+def _page(title, *content):
+    return (Title(f"{title} · Plataforma MPC + LQR"),
+            Style(CSS),
+            Main(Header(Nav(Ul(Li(Strong("Plataforma de experimentación MPC + LQR"))),
+                            Ul(Li(A("Nuevo experimento", href="/")),
+                               Li(A("Historial", href="/experiments")),
+                               Li(A("API", href="/docs"))))),
+                 *content,
+                 Footer(Small("Simulación en MuJoCo · ",
+                              A("Repositorio", href="https://github.com/Erik-Dani/AutonomousVehicleCascadeControl-MPC-LQR"),
+                              f" · v{settings.VERSION}")),
+                 cls="container"))
+
+
+# ------------------------------------------------------------------------------
+# form
+# ------------------------------------------------------------------------------
+def _fields(controller, scenario, values=None):
+    """Editable fields with the default values of (controller, scenario)."""
+    values = values or {}
+    base = load_config(settings.SCENARIOS[scenario].format(controller=controller))
+
+    def inputs(spec):
+        out = []
+        for path, label in spec:
+            ref = _get(base, path)
+            out.append(Label(label, Input(name=path, value=_fmt(values.get(path, ref)),
+                                          type="text" if isinstance(ref, list) else "number",
+                                          step="any", required=True)))
+        return out
+
+    parts = [Fieldset(Legend(Strong(f"Parámetros del controlador ({CONTROLLERS[controller]})")),
+                      Div(*inputs(FIELDS[controller]), cls="fields"))]
+    if scenario == "digital_twin":
+        parts.append(Fieldset(Legend(Strong("Gemelo digital")),
+                              Div(*inputs(TWIN_FIELDS), cls="fields")))
+    parts.append(Small("Los valores mostrados son los de la configuración base ",
+                       Code(settings.SCENARIOS[scenario].format(controller=controller)),
+                       ". Los demás parámetros (y cualquier otro por medio de la API) "
+                       "conservan su valor por defecto."))
+    return Div(*parts, id="fields")
+
+
+def _form(controller="cascade", scenario="nominal", time=60.0, seed=0, label="", values=None, error=None):
+    swap = dict(hx_get="/form-fields", hx_target="#fields", hx_swap="outerHTML",
+                hx_include="[name=controller],[name=scenario]")
+    return Form(
+        P(error, cls="error") if error else None,
+        Grid(Label("Controlador", Select(*[Option(v, value=k, selected=k == controller)
+                                           for k, v in CONTROLLERS.items()], name="controller", **swap)),
+             Label("Escenario", Select(*[Option(v, value=k, selected=k == scenario)
+                                         for k, v in SCENARIOS.items()], name="scenario", **swap))),
+        Grid(Label(f"Tiempo simulado [s] (máx. {settings.MAX_TIME:g}; una vuelta tarda entre 12 y 31 s)",
+                   Input(name="time", type="number", value=f"{time:g}", min="1",
+                         max=f"{settings.MAX_TIME:g}", step="any", required=True)),
+             Label("Semilla (solo influye en el gemelo digital)",
+                   Input(name="seed", type="number", value=str(seed), min="0", step="1", required=True)),
+             Label("Etiqueta (opcional)", Input(name="label", value=label or "", maxlength="80",
+                                                placeholder="p. ej. Qi = 80"))),
+        _fields(controller, scenario, values),
+        Button("Lanzar experimento", type="submit"),
+        method="post", action="/experiments")
+
+
+def _request_from_form(form):
+    controller = form.get("controller", "cascade")
+    scenario = form.get("scenario", "nominal")
+    if controller not in FIELDS or scenario not in settings.SCENARIOS:
+        raise ValueError("controlador o escenario no válido")
+    base = load_config(settings.SCENARIOS[scenario].format(controller=controller))
+    over = {}
+    specs = FIELDS[controller] + (TWIN_FIELDS if scenario == "digital_twin" else [])
+    for path, label in specs:
+        ref = _get(base, path)
+        value = _parse(form.get(path), ref, label)
+        if value != ref:
+            _set(over, path, value)
+    try:
+        time, seed = float(form.get("time", 30)), int(float(form.get("seed", 0)))
+    except ValueError:
+        raise ValueError("tiempo o semilla no válidos")
+    return ExperimentRequest(controller=controller, scenario=scenario, time=time, seed=seed,
+                             label=(form.get("label") or "").strip() or None,
+                             params=over.get("params", {}), uncertainty=over.get("uncertainty", {}))
+
+
+def _flatten(d, prefix=""):
+    out = {}
+    for k, v in d.items():
+        if isinstance(v, dict):
+            out.update(_flatten(v, f"{prefix}{k}."))
+        else:
+            out[f"{prefix}{k}"] = v
+    return out
+
+
+# ------------------------------------------------------------------------------
+# results
+# ------------------------------------------------------------------------------
+def _status_block(jobs, job_id):
+    s = jobs.get(job_id)
+    state = s["state"]
+    head = H3(Span(STATES.get(state, state), cls=f"state-{state}"))
+    if state in ("queued", "running"):
+        pct = int(round(100 * s.get("progress", 0)))
+        info = (f"Esperando turno (hay {s['queue_position']} antes)" if state == "queued" and s.get("queue_position")
+                else "Esperando turno" if state == "queued" else f"{pct} % del tiempo simulado")
+        return Article(head, Progress(value=str(pct), max="100"), P(info),
+                       id="status", hx_get=f"/experiments/{job_id}/status",
+                       hx_trigger="every 2s", hx_swap="outerHTML")
+    if state == "error":
+        return Article(head, P(s.get("error", "error desconocido"), cls="error"),
+                       P(A("Volver a intentarlo con estos parámetros", href=f"/?from={job_id}")), id="status")
+
+    summary = s.get("summary", {})
+    rows = []
+    for key, label, fmt in SUMMARY:
+        v = summary.get(key)
+        rows.append(Tr(Td(label), Td("—" if v is None else fmt.format(v))))
+    files = [A(name, href=f"/api/experiments/{job_id}/files/{name}", role="button", cls="outline secondary")
+             for name in ("timeseries.csv", "summary.json", "config.yaml")]
+    cfg_path = jobs.file(job_id, "config.yaml")
+    with open(cfg_path, encoding="utf-8") as f:
+        cfg_text = f.read()
+    return Div(
+        Article(head, P(f"Duración de la simulación: {s.get('duration_s', 0):.1f} s de cómputo."),
+                Grid(Table(Tbody(*rows), cls="summary"),
+                     Div(P(Strong("Descargas")), *[Div(a, style="margin-bottom:.5rem") for a in files],
+                         P(A("Repetir con otros parámetros", href=f"/?from={job_id}"))))),
+        Article(H3("Gráficas"), Img(src=f"/api/experiments/{job_id}/files/plot.svg",
+                                    alt="Trayectoria, error lateral y velocidad")),
+        Details(Summary("Configuración completa usada"), Pre(cfg_text)),
+        id="status")
+
+
+# ------------------------------------------------------------------------------
+# application
+# ------------------------------------------------------------------------------
+def create_ui(jobs):
+    # htmx and Pico CSS are served from app/static (no external CDN needed);
+    # FastHTML is used without its default catch-all static route on purpose.
+    app = FastHTML(default_hdrs=False, title="Plataforma MPC + LQR",
+                   secret_key=os.environ.get("PLATFORM_SECRET", "plataforma-mpc-lqr"),
+                   hdrs=(Meta(charset="utf-8"),
+                         Meta(name="viewport", content="width=device-width, initial-scale=1"),
+                         Link(rel="stylesheet", href="/static/pico.min.css"),
+                         Script(src="/static/htmx.min.js")))
+    app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
+
+    @app.get("/")
+    def new_experiment(req):
+        src = req.query_params.get("from")
+        if src:
+            try:
+                with open(os.path.join(jobs._dir(src), "request.json"), encoding="utf-8") as f:
+                    r = json.load(f)
+                values = _flatten({"params": r["params"], "uncertainty": r["uncertainty"]})
+                return _page("Nuevo experimento", H1("Nuevo experimento"),
+                             P("Copia del experimento ", A(src, href=f"/experiments/{src}"), "."),
+                             _form(r["controller"], r["scenario"], r["time"], r["seed"],
+                                   r.get("label") or "", values))
+            except (KeyError, OSError, ValueError):
+                pass
+        return _page("Nuevo experimento", H1("Nuevo experimento"),
+                     P("Se elige el controlador y el escenario, se ajustan los parámetros y se lanza la "
+                       "simulación. El resultado queda guardado en el historial con todos sus archivos."),
+                     _form())
+
+    @app.get("/form-fields")
+    def form_fields(controller: str = "cascade", scenario: str = "nominal"):
+        if controller not in FIELDS or scenario not in settings.SCENARIOS:
+            controller, scenario = "cascade", "nominal"
+        return _fields(controller, scenario)
+
+    @app.post("/experiments")
+    async def launch(req):
+        form = await req.form()
+        try:
+            status = jobs.submit(_request_from_form(form))
+        except (ValueError, KeyError, QueueFull) as exc:
+            msg = getattr(exc, "errors", None)
+            msg = "; ".join(e["msg"] for e in exc.errors()) if callable(msg) else str(exc).strip("'\"")
+            c, s = form.get("controller", "cascade"), form.get("scenario", "nominal")
+            if c not in FIELDS or s not in settings.SCENARIOS:
+                c, s = "cascade", "nominal"
+            values = {k: form.get(k) for k, _ in FIELDS[c] + TWIN_FIELDS if form.get(k) is not None}
+            return _page("Nuevo experimento", H1("Nuevo experimento"),
+                         _form(c, s, float(form.get("time") or 30), int(float(form.get("seed") or 0)),
+                               form.get("label", ""), values, error=f"No se pudo lanzar: {msg}"))
+        return RedirectResponse(f"/experiments/{status['id']}", status_code=303)
+
+    @app.get("/experiments")
+    def history():
+        rows = []
+        for s in jobs.list():
+            rms = (s.get("summary") or {}).get("rms_cm")
+            rows.append(Tr(Td(A(s["id"], href=f"/experiments/{s['id']}")), Td(s.get("label") or ""),
+                           Td(CONTROLLERS.get(s.get("controller"), "")),
+                           Td(SCENARIOS.get(s.get("scenario"), "").split(" (")[0]),
+                           Td(f"{s.get('time', 0):g}"), Td(str(s.get("seed", ""))),
+                           Td(Span(STATES.get(s["state"], s["state"]), cls=f"state-{s['state']}")),
+                           Td("—" if rms is None else f"{rms:.3f}"), Td(_when(s.get("created")))))
+        table = (Table(Thead(Tr(*[Th(h) for h in ("Id", "Etiqueta", "Controlador", "Escenario", "t [s]",
+                                                  "Semilla", "Estado", "RMS [cm]", "Creado")])),
+                       Tbody(*rows)) if rows else P("Todavía no hay experimentos."))
+        return _page("Historial", H1("Historial de experimentos"), Div(table, cls="overflow-auto"))
+
+    @app.get("/experiments/{job_id}")
+    def experiment(job_id: str):
+        try:
+            s = jobs.get(job_id)
+        except KeyError:
+            return _page("No encontrado", H1("Experimento no encontrado"), A("Volver", href="/experiments"))
+        title = s.get("label") or f"Experimento {job_id}"
+        sub = (f"{CONTROLLERS.get(s['controller'])} · {SCENARIOS.get(s['scenario'])} · "
+               f"{s['time']:g} s simulados · semilla {s['seed']} · {_when(s.get('created'))}")
+        return _page(title, H1(title), P(sub), _status_block(jobs, job_id))
+
+    @app.get("/experiments/{job_id}/status")
+    def status(job_id: str):
+        try:
+            return _status_block(jobs, job_id)
+        except KeyError:
+            return P("Experimento no encontrado", cls="error", id="status")
+
+    return app

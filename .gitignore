@@ -8,3 +8,4 @@ MUJOCO_LOG.TXT
 *.egg-info/
 .idea/
 .vscode/
+.sesskey

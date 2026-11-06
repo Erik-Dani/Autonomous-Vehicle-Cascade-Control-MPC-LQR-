@@ -5,7 +5,7 @@
 ![MuJoCo](https://img.shields.io/badge/MuJoCo-3.x-orange)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 
-**[Español](README_es.md)** · **[User manual](doc/MANUAL_USUARIO.md)** · **[Architecture](doc/ARQUITECTURA.md)** · **[Notebooks](notebooks/README.md)** (in Spanish)
+**[Español](README_es.md)** · **[User manual](doc/MANUAL_USUARIO.md)** · **[Architecture](doc/ARQUITECTURA.md)** · **[Notebooks](notebooks/README.md)** · **[Web platform](doc/PLATAFORMA_WEB.md)** (in Spanish)
 
 Path tracking of a small Ackermann car on a figure-eight, simulated in **MuJoCo**, with three
 controllers written in Python:
@@ -48,7 +48,9 @@ motor noise and variation of the physical parameters.
   and rate limit, motor noise, mass/friction/gain variation and external disturbances.
 * **Six Jupyter notebooks** (Spanish) that use the project's functions to explain and test each
   part, including a Monte Carlo robustness study.
-* 51 `pytest` tests plus execution of every notebook, run on every push with GitHub Actions
+* **Web experimentation platform** (FastHTML + FastAPI): form, simulation queue, downloadable
+  results, history and JSON API, ready to deploy with Docker.
+* 65 `pytest` tests plus execution of every notebook, run on every push with GitHub Actions
   (Ubuntu and Windows).
 
 ## Requirements
@@ -67,7 +69,7 @@ pip install -r requirements.txt
 
 ## How to use
 
-Four ways, all from the repository root.
+Five ways, all from the repository root.
 
 **1. Scripts with the 3D viewer** (default values of each controller):
 
@@ -100,6 +102,13 @@ res = simulate("configs/cascade.yaml", time=40, overrides={"params": {"Qi": 80.0
 print(summarize(res))
 ```
 
+**5. Web platform** ([guide, Spanish](doc/PLATAFORMA_WEB.md)): browser interface and JSON API
+(FastHTML + FastAPI) to launch experiments without writing code.
+
+```bash
+python -m app                      # http://127.0.0.1:8000  (API: /docs)
+```
+
 Other commands:
 
 ```bash
@@ -117,6 +126,7 @@ python -m pytest --nbmake notebooks/                         # run every noteboo
 ├── models/ackermann_car.xml       # MuJoCo model
 ├── configs/                       # experiments as text (YAML)
 ├── run.py                         # runs a configuration file
+├── app/                           # web platform (FastAPI + FastHTML)
 ├── notebooks/                     # Jupyter notebooks 01-06
 ├── src/
 │   ├── api.py                     # high-level interface: load_config, simulate, summarize...
@@ -146,7 +156,9 @@ python -m pytest --nbmake notebooks/                         # run every noteboo
 | Architecture | [Code organisation, data flow, digital twin, configuration files and Python API (Spanish)](doc/ARQUITECTURA.md) |
 | Notebooks | [Index of the Jupyter notebooks (Spanish)](notebooks/README.md) |
 | PDF | [Full step-by-step mathematical derivation (PDF, Spanish)](doc/LQR_MPC_Cascada_desarrollo_matematico.pdf) |
-| Manual | [User manual (Spanish): installation, usage, parameters, troubleshooting](doc/MANUAL_USUARIO.md) · [PDF](doc/Manual_de_usuario.pdf) |
+| Web platform | [Architecture, usage, API and Docker deployment (Spanish)](doc/PLATAFORMA_WEB.md) |
+| API manual | [Step-by-step guide to the API (Spanish)](doc/MANUAL_API.md) · [PDF](doc/Manual_API.pdf) |
+| Manual | [User manual (Spanish): installation, running a simulation, web platform, results and troubleshooting](doc/MANUAL_USUARIO.md) · [PDF](doc/Manual_de_usuario.pdf) |
 
 ## Results
 

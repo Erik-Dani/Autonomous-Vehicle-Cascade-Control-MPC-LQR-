@@ -49,6 +49,9 @@ flowchart LR
 
 ## 2. Mapa de módulos
 
+La plataforma web (`app/`) es una capa más sobre `src/api.py`; su arquitectura se describe en
+[PLATAFORMA_WEB.md](PLATAFORMA_WEB.md).
+
 ```
 src/
 ├── api.py                         interfaz de alto nivel (sección 7)
@@ -297,6 +300,61 @@ por defecto, útil como plantilla.
 | `lqr_digital_twin.yaml`, `mpc_digital_twin.yaml`, `cascade_digital_twin.yaml` | Gemelo completo: odometría, servo SG90, motor, planta y perturbación |
 | `cascade_sensors.yaml` | Cascada con odometría y actuadores ideales |
 
+### 6.5 Parámetros principales y su efecto
+
+Valores por defecto de los parámetros que más se ajustan (bloque `params`):
+
+| Controlador | Parámetro | Valor | Efecto |
+|---|---|---|---|
+| `lqr` | `v_target` | 0.5 | Velocidad de referencia constante [m/s] |
+| | `lookahead` | 0.05 | Distancia de anticipación sobre la trayectoria [m] |
+| | `max_steer_deg` | 20 | Límite del ángulo de dirección [°] |
+| | `eta` | 8.0 | Ganancia η del modelo del LQR |
+| `mpc` | `horizon` | 12 | Pasos del horizonte de predicción |
+| | `decimation` | 25 | Cada cuántos pasos de física se resuelve el MPC (25 × 2 ms = 50 ms) |
+| | `eta` | 115.6 | Ganancia η del modelo del MPC |
+| | `u_min`, `u_max` | −0.020, 0.012 | Límites de torque [N·m] |
+| | `v_max_profile`, `v_min_profile` | 0.45, 0.15 | Velocidades máxima y mínima del perfil [m/s] |
+| `cascade` | `horizon` | 10 | Pasos del horizonte del MPC de velocidad |
+| | `decimation` | 10 | Periodo del MPC de velocidad (10 × 2 ms = 20 ms) |
+| | `eta` | 260.8 | Ganancia η calibrada |
+| | `v_max_profile`, `v_min_profile` | 0.38, 0.20 | Velocidades máxima y mínima del perfil [m/s] |
+| | `lookahead_straight`, `lookahead_curve` | 0.05, 0.025 | Anticipación en tramos abiertos y en curvas cerradas [m] |
+
+Pesos de los controladores:
+
+| Controlador | Claves | Valores por defecto |
+|---|---|---|
+| `lqr` | `Q`, `R` | `Q: [12, 35, 15, 1]`, `R: [12, 9]` |
+| `mpc` | `weights: {Q_pos, Q_yaw, Q_v, R_steer, R_accel, R_dsteer, R_daccel}` | 4.5, 2.0, 6.0, 1.0, 0.05, 8.0, 6.0 |
+| `cascade`, dirección (LQI) | `Q_lat`, `Q_yaw`, `Qi`, `R` | 200, 20, 40, 1 |
+| `cascade`, velocidad (MPC) | `q_v`, `r_u` | 10, 0.1 |
+
+Aumentar un peso de $Q$ penaliza más ese error; aumentar un peso de $R$ produce acciones de
+control más suaves. La pista se ajusta en el bloque `track` (`scale`: tamaño del ocho en metros;
+`num_points`: número de puntos).
+
+### 6.6 Opciones de la línea de comandos
+
+Los tres programas de `src/simulations/` y `run.py` aceptan:
+
+| Opción | Efecto |
+|---|---|
+| `--headless` | Ejecuta sin visor, más rápido que el tiempo real (60 s por defecto en los programas) |
+| `--time T` | Simula `T` segundos y termina |
+| `--gif ARCHIVO` | Graba un GIF con la cámara de seguimiento y el mapa en planta (1 s de GIF = 2 s simulados) |
+| `--no-plot` | No muestra la gráfica de la peor vuelta (igual se guarda en `results/`) |
+| `--quiet` | Reduce los mensajes de la terminal |
+| `--seed S` | Solo `run.py`: reemplaza la semilla del ruido (`sim.seed`) |
+| `--out CARPETA` | Solo `run.py`: carpeta de resultados (por defecto, `results/<nombre del archivo>/`) |
+
+Otros programas:
+
+| Programa | Qué hace |
+|---|---|
+| `python src/simulations/compare_controllers.py --time 120` | Ejecuta los tres controladores con la misma métrica y guarda en `doc/figures/` la figura comparativa, las peores vueltas y `results.json` |
+| `python src/simulations/calibrate_eta/calibrate_eta.py` | Identifica la ganancia $\eta$ (torque → aceleración); resultado ≈ 261 |
+
 ## 7. Interfaz de Python
 
 Todas las funciones están en [`src/api.py`](../src/api.py).
@@ -376,10 +434,25 @@ y el modelo de incertidumbre.
 
 | Comando | Qué verifica |
 |---|---|
-| `python -m pytest` | 51 pruebas unitarias y de integración (controladores, utilidades, configuraciones, API, sensores, actuadores, gemelo digital, paridad con los scripts originales) |
+| `python -m pytest` | 65 pruebas unitarias y de integración |
 | `python -m pytest --nbmake notebooks/` | Que los seis cuadernos se ejecutan de principio a fin |
 
-GitHub Actions corre ambos en cada cambio subido al repositorio.
+Las pruebas verifican:
+
+- los filtros y las utilidades geométricas (longitud de arco, curvatura, error lateral, conteo de vueltas);
+- la estabilidad de las ganancias LQR y LQI y el signo correcto de la dirección;
+- que la ganancia del LQR coincide con la ecuación (16) del documento técnico;
+- que el MPC de velocidad en forma cerrada coincide con la solución numérica;
+- simulaciones cortas de los tres controladores en lazo cerrado;
+- que la calibración reproduce $\eta \approx 260.8$;
+- que los archivos de configuración son válidos y que los nominales reproducen exactamente los programas;
+- los modelos de sensores, actuadores y planta, y que el ruido se repite con la misma semilla;
+- la plataforma web: validación de peticiones, rutas de la API, ejecución completa de un experimento y páginas.
+
+Agregue `-v` para ver cada prueba. GitHub Actions corre ambos comandos en cada cambio subido al
+repositorio, en Windows y Ubuntu; el resultado se ve en la pestaña **Actions** y en el indicador
+*CI* del README. Conviene ejecutar `python -m pytest` después de modificar un parámetro por
+defecto o un controlador.
 
 ## Referencias de hojas de datos
 

@@ -1,0 +1,90 @@
+"""
+JSON API (FastAPI) under ``/api``. Interactive documentation at ``/docs``.
+
+    GET    /api/health                         server state
+    GET    /api/controllers                    defaults of every controller and scenario
+    POST   /api/experiments                    queue an experiment          -> 202 + status
+    GET    /api/experiments                    list of experiments
+    GET    /api/experiments/{id}               state, progress and summary
+    GET    /api/experiments/{id}/files/{name}  timeseries.csv | summary.json | config.yaml | plot.svg
+"""
+
+from fastapi import APIRouter, HTTPException, Request
+from fastapi.responses import FileResponse
+
+from app import settings
+from app.jobs import QueueFull
+from app.schemas import ExperimentRequest
+from src.api import CONTROLLERS, load_config
+
+router = APIRouter(prefix="/api", tags=["experiments"])
+
+
+def jobs(request: Request):
+    return request.app.state.jobs
+
+
+def _links(job_id):
+    base = f"/api/experiments/{job_id}"
+    return {"self": base, "page": f"/experiments/{job_id}",
+            "files": {name: f"{base}/files/{name}" for name in settings.FILES}}
+
+
+@router.get("/health")
+def health(request: Request):
+    active = [s for s in jobs(request).list() if s["state"] in ("queued", "running")]
+    return {"ok": True, "version": settings.VERSION, "workers": settings.WORKERS,
+            "active_experiments": len(active), "max_queue": settings.MAX_QUEUE,
+            "max_time_s": settings.MAX_TIME}
+
+
+@router.get("/controllers")
+def controllers():
+    """Configuration used by every (controller, scenario); any ``params`` or
+    ``uncertainty`` key shown here can be changed in ``POST /api/experiments``."""
+    out = {}
+    for c in CONTROLLERS:
+        out[c] = {}
+        for scenario, pattern in settings.SCENARIOS.items():
+            cfg = load_config(pattern.format(controller=c))
+            out[c][scenario] = {k: cfg[k] for k in ("track", "params", "uncertainty")}
+    return out
+
+
+@router.post("/experiments", status_code=202)
+def create_experiment(body: ExperimentRequest, request: Request):
+    try:
+        status = jobs(request).submit(body)
+    except (ValueError, KeyError) as exc:
+        raise HTTPException(422, str(exc).strip("'\""))
+    except QueueFull as exc:
+        raise HTTPException(503, str(exc))
+    return {**status, "links": _links(status["id"])}
+
+
+@router.get("/experiments")
+def list_experiments(request: Request, limit: int = 50):
+    return [{k: s.get(k) for k in ("id", "state", "controller", "scenario", "time", "seed",
+                                   "label", "created", "duration_s")}
+            for s in jobs(request).list()[:max(1, min(limit, 500))]]
+
+
+@router.get("/experiments/{job_id}")
+def get_experiment(job_id: str, request: Request):
+    try:
+        status = jobs(request).get(job_id)
+    except KeyError:
+        raise HTTPException(404, "experiment not found")
+    status.pop("traceback", None)
+    return {**status, "links": _links(job_id)}
+
+
+@router.get("/experiments/{job_id}/files/{name}")
+def get_file(job_id: str, name: str, request: Request):
+    try:
+        path = jobs(request).file(job_id, name)
+    except KeyError:
+        raise HTTPException(404, "file not found (unknown name or experiment not finished)")
+    return FileResponse(path, media_type=settings.FILES[name],
+                        filename=None if name == "plot.svg" else f"{job_id}_{name}")
+

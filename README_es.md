@@ -5,7 +5,7 @@
 ![MuJoCo](https://img.shields.io/badge/MuJoCo-3.x-orange)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 
-**[English](README.md)** · **[Manual de usuario](doc/MANUAL_USUARIO.md)** · **[Arquitectura](doc/ARQUITECTURA.md)** · **[Cuadernos](notebooks/README.md)**
+**[English](README.md)** · **[Manual de usuario](doc/MANUAL_USUARIO.md)** · **[Arquitectura](doc/ARQUITECTURA.md)** · **[Cuadernos](notebooks/README.md)** · **[Plataforma web](doc/PLATAFORMA_WEB.md)**
 
 Seguimiento de trayectoria de un carro Ackermann pequeño sobre una pista en forma de ocho,
 simulado en **MuJoCo**, con tres controladores escritos en Python:
@@ -49,7 +49,9 @@ SG90, ruido en los motores y variación de los parámetros físicos.
   perturbaciones externas ([modelo](doc/ARQUITECTURA.md#5-modelo-de-incertidumbre-gemelo-digital)).
 * **Seis cuadernos de Jupyter** que usan las funciones del proyecto para explicar y probar cada
   parte, incluido un análisis de robustez con Monte Carlo.
-* 51 pruebas con `pytest` y ejecución automática de los cuadernos, que GitHub Actions corre en
+* **Plataforma web de experimentación** (FastHTML + FastAPI): formulario, cola de simulaciones,
+  resultados descargables, historial y API JSON, lista para publicarse con Docker.
+* 65 pruebas con `pytest` y ejecución automática de los cuadernos, que GitHub Actions corre en
   cada push (Ubuntu y Windows).
 
 ## Requisitos
@@ -68,7 +70,7 @@ pip install -r requirements.txt
 
 ## Uso
 
-El proyecto se puede usar de cuatro maneras, todas desde la raíz del repositorio.
+El proyecto se puede usar de cinco maneras, todas desde la raíz del repositorio.
 
 **1. Scripts con visor 3D** (valores por defecto de cada controlador):
 
@@ -107,6 +109,13 @@ res = simulate("configs/cascade.yaml", time=40, overrides={"params": {"Qi": 80.0
 print(summarize(res))
 ```
 
+**5. Plataforma web** ([guía](doc/PLATAFORMA_WEB.md), [manual de la API](doc/MANUAL_API.md)): interfaz en el navegador y API JSON
+(FastHTML + FastAPI) para lanzar experimentos sin escribir código.
+
+```bash
+python -m app                      # http://127.0.0.1:8000  (API: /docs)
+```
+
 Otros comandos:
 
 ```bash
@@ -124,6 +133,7 @@ python -m pytest --nbmake notebooks/                         # ejecutar todos lo
 ├── models/ackermann_car.xml       # modelo MuJoCo
 ├── configs/                       # experimentos en texto (YAML)
 ├── run.py                         # ejecuta un archivo de configuración
+├── app/                           # plataforma web (FastAPI + FastHTML)
 ├── notebooks/                     # cuadernos de Jupyter 01-06
 ├── src/
 │   ├── api.py                     # interfaz de alto nivel: load_config, simulate, summarize...
@@ -153,7 +163,9 @@ python -m pytest --nbmake notebooks/                         # ejecutar todos lo
 | Arquitectura | [Organización del código, flujo de datos, gemelo digital, configuraciones e interfaz de Python](doc/ARQUITECTURA.md) |
 | Cuadernos | [Índice de los cuadernos de Jupyter](notebooks/README.md) |
 | PDF | [Desarrollo matemático completo, paso a paso (PDF)](doc/LQR_MPC_Cascada_desarrollo_matematico.pdf) |
-| Manual | [Manual de usuario: instalación, uso, parámetros y solución de problemas](doc/MANUAL_USUARIO.md) · [PDF](doc/Manual_de_usuario.pdf) |
+| Plataforma web | [Arquitectura, uso, API y publicación con Docker](doc/PLATAFORMA_WEB.md) |
+| Manual de la API | [Cómo usar la API paso a paso](doc/MANUAL_API.md) · [PDF](doc/Manual_API.pdf) |
+| Manual | [Manual de usuario: instalación, ver una simulación, plataforma web, resultados y problemas frecuentes](doc/MANUAL_USUARIO.md) · [PDF](doc/Manual_de_usuario.pdf) |
 
 ## Resultados
 
