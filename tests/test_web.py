@@ -178,11 +178,21 @@ def test_form_with_course(client):
     assert 'value="circle" selected' in client.get("/", params={"from": job_id}).text
     bad = client.post("/experiments", data={"controller": "cascade", "scenario": "nominal", "shape": "circle",
                                              "track.radius": "0.05", "time": "2", "seed": "0"})
-    assert "No se pudo lanzar" in bad.text and "15 cm" in bad.text
+    assert "No se pudo lanzar" in bad.text and "≥ 0.15" in bad.text
 
 
 # ------------------------------------------------------------------ video and MuJoCo viewer
+_RENDER = []
+
+
 def _can_render():
+    """Checked once: after a failed attempt, a second one can abort the process (GLFW)."""
+    if not _RENDER:
+        _RENDER.append(_try_render())
+    return _RENDER[0]
+
+
+def _try_render():
     try:
         import mujoco
         from src.components.vehicle.mujoco_car import MODEL_PATH
@@ -235,3 +245,27 @@ def test_viewer_only_from_same_computer(client, monkeypatch):
     assert client.post(f"/api/experiments/{job_id}/viewer").json()["opened"]
     assert "Se abrió la ventana" in client.post(f"/experiments/{job_id}/viewer").text
     assert calls[0][1].endswith("run.py") and calls[0][2].endswith("config.yaml") and "--headless" not in calls[0]
+
+
+def test_video_falls_back_to_gif_without_ffmpeg(client, monkeypatch):
+    from app import worker
+    monkeypatch.setattr(worker, "_has_ffmpeg", lambda: False)
+    if not _can_render():
+        pytest.skip("no off-screen OpenGL on this machine")
+    job_id = client.post("/api/experiments", json={"time": 1, "video": True}).json()["id"]
+    s = _wait(client, job_id)
+    assert s["state"] == "done" and s["video_format"] == "gif"
+    assert client.get(f"/api/experiments/{job_id}/files/recorrido.gif").headers["content-type"] == "image/gif"
+    page = client.get(f"/experiments/{job_id}").text
+    assert "recorrido.gif" in page and "imageio-ffmpeg" in page
+
+
+def test_lqr_digital_twin_is_explained(client):
+    fields = client.get("/form-fields", params={"controller": "lqr", "scenario": "digital_twin"}).text
+    assert "se vuelve inestable en el gemelo digital" in fields
+    assert "se vuelve inestable" not in client.get("/form-fields", params={"controller": "lqr"}).text
+    job_id = client.post("/api/experiments", json={"controller": "lqr", "scenario": "digital_twin",
+                                                   "time": 8, "seed": 0}).json()["id"]
+    assert _wait(client, job_id)["state"] == "done"
+    page = client.get(f"/experiments/{job_id}").text
+    assert "En este experimento" in page and "cuaderno 05" in page

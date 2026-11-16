@@ -13,7 +13,7 @@ from typing import Any, Literal, Optional
 
 from pydantic import BaseModel, Field, field_validator, model_validator
 
-from app import settings
+from app import limits, settings
 from src.api import load_config
 from src.components.course.tracks import SHAPES, build_track, check_track
 
@@ -56,6 +56,11 @@ class ExperimentRequest(BaseModel):
         cfg = load_config(self.base_file(), over)
         if cfg["track"]["shape"] not in SHAPES:
             raise ValueError(f"track.shape must be one of {list(SHAPES)}")
+        bad = limits.violations(cfg)
+        if bad:
+            raise ValueError("; ".join(f"{path} = {value} is out of range "
+                                       f"({limits.describe(lo, hi, lang='en')})"
+                                       for path, value, lo, hi in bad))
         check_track(build_track(**cfg["track"]))       # rejects curves tighter than the car can turn
         return cfg
 

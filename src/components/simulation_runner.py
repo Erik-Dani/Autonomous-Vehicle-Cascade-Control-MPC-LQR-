@@ -157,8 +157,9 @@ class SimulationRunner:
         self.recorder = None
         if gif:
             from src.components.visualization.recorder import GifRecorder
+            os.makedirs(os.path.dirname(os.path.abspath(gif)), exist_ok=True)
             self.recorder = GifRecorder(self.model, self.path, self.title, self.track_rgba,
-                                        speedup=video_speedup)
+                                        speedup=video_speedup, stream_to=gif)
 
         self._reset()
         if headless or gif:

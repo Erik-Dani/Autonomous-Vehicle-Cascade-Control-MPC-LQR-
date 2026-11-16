@@ -278,7 +278,9 @@ Cuando se simula sin ventana (`--headless`) o desde la plataforma web, se guarda
 ## 6. Cambiar un parámetro
 
 La forma más fácil es la **plataforma web** (sección 4): el formulario muestra los parámetros
-principales con sus valores, y basta con escribir uno nuevo.
+principales con sus valores, y basta con escribir uno nuevo. Cada parámetro tiene un **rango
+permitido**, que aparece al pasar el ratón sobre él y en la Ayuda: por debajo del mínimo el carrito
+deja de seguir el camino, así que la plataforma no acepta esos valores y explica cuál es el límite.
 
 Sin la plataforma, se usan los **archivos de configuración** de la carpeta `configs/`. Son archivos
 de texto que describen un experimento. Ejemplo para que la cascada vaya más despacio:
@@ -316,7 +318,9 @@ lista completa de parámetros y lo que hace cada uno está en
 | `unknown key ...` al usar un archivo de configuración | Un nombre está mal escrito. El mensaje muestra los nombres válidos. |
 | `simulation became unstable ...` | La simulación se volvió inestable (pasa, por ejemplo, con el LQR en el gemelo digital). Es un resultado del experimento, no una falla del programa. |
 | La página `http://127.0.0.1:8000` no abre | La plataforma no está encendida. Ejecute `python -m app` y deje esa terminal abierta. |
+| El video aparece como GIF y con un aviso sobre `imageio-ffmpeg` | Falta esa librería. Ejecute `python -m pip install -r requirements.txt` y vuelva a encender la plataforma para obtener videos MP4. |
 | "No se pudo grabar el video" en los resultados | El computador no permitió dibujar la escena 3D (por ejemplo, sin tarjeta gráfica o por un controlador desactualizado). El experimento se hizo igual; use el botón del visor o actualice el controlador de video. |
+| El LQR se sale del camino en el gemelo digital | Es un resultado conocido del proyecto: con la velocidad medida por el encoder, el LQR puro se vuelve inestable. En el escenario ideal funciona; el MPC y la cascada sí funcionan en el gemelo digital. |
 
 Si el problema continúa, abra un *issue* en la pestaña **Issues** del repositorio con el comando que
 ejecutó y el mensaje de error completo.

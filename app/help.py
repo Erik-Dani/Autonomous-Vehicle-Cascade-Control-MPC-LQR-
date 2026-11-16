@@ -37,7 +37,8 @@ GENERAL = [
      "Número que fija el azar de la simulación: el ruido de los sensores y del motor y las variaciones "
      "de masa y fricción. Con la misma semilla el resultado se repite exactamente; con otra semilla "
      "se obtiene una realización distinta del ruido, como si fuera otro día de pruebas con otro "
-     "carrito parecido. Solo influye en el gemelo digital; en el escenario ideal no hay azar.",
+     "carrito parecido. Solo influye en el gemelo digital; en el escenario ideal no hay azar. Debe "
+     "ser un número entero mayor o igual a 0.",
      "Para saber si un resultado es confiable, repita el experimento con varias semillas "
      "(por ejemplo 1, 2 y 3) y compare."),
     ("Video",
@@ -315,6 +316,13 @@ TOOLS = [
             "explica en el manual de la API."),
 ]
 
+LQR_TWIN = ("El LQR puro, tal como se sintonizó, se vuelve inestable en el gemelo digital. Allí la velocidad "
+            "que ve el controlador viene del encoder AS5600 de la rueda trasera, con un retardo de unos 10 ms, "
+            "y su lazo de velocidad no lo tolera: el torque salta de un límite al otro (±0.08 N·m), la rueda "
+            "patina, la velocidad medida deja de ser confiable y el carrito pierde el control. Es un resultado "
+            "del proyecto (cuaderno 05: 0 de 5 corridas válidas), no una falla de la plataforma. El MPC y la "
+            "cascada sí completan el recorrido en el gemelo digital.")
+
 TIPS = [
     "Cambie un solo parámetro a la vez y anote el cambio en la etiqueta.",
     "Simule al menos una vuelta completa para que aparezca el error por vuelta.",
@@ -322,4 +330,6 @@ TIPS = [
     "Use \"Repetir con otros parámetros\" para partir siempre del mismo experimento base.",
     "Si el carrito se sale del camino o la simulación se vuelve inestable, vuelva a un valor "
     "cercano al original: la plataforma lo registra como resultado, no como falla.",
+    "El LQR puro no funciona en el gemelo digital (se vuelve inestable); para estudiarlo, use el "
+    "escenario ideal o compare cómo fallan las distintas semillas.",
 ]

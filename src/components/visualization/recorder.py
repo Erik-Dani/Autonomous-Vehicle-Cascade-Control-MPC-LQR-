@@ -18,7 +18,9 @@ import mujoco  # noqa: E402
 
 class GifRecorder:
     def __init__(self, model, path, title, track_rgba, size=420, fps=15, speedup=2.0,
-                 max_frames=None, track_stride=6):
+                 max_frames=None, track_stride=6, stream_to=None):
+        """``stream_to``: an ``.mp4`` file to write the frames to as they are produced
+        (constant memory, for long videos). Otherwise frames are kept until ``save``."""
         self.model = model
         self.path = path
         self.title = title
@@ -31,6 +33,10 @@ class GifRecorder:
         self.frame_period = speedup / fps
         self._next_t = 0.0
         self.frames = []
+        self.n_frames = 0
+        self._writer = None
+        if stream_to is not None and str(stream_to).lower().endswith(".mp4"):
+            self._writer = self._mp4_writer(stream_to)
 
         self.renderer = mujoco.Renderer(model, height=size, width=size)
         self.cam = mujoco.MjvCamera()
@@ -105,30 +111,35 @@ class GifRecorder:
         left = self._render_mujoco(data, yaw)
         right = self._render_map(data.time, v, delta, e_lat)
         h = min(left.shape[0], right.shape[0])
-        self.frames.append(np.concatenate([left[:h], right[:h]], axis=1))
+        frame = np.concatenate([left[:h], right[:h]], axis=1)
+        self.n_frames += 1
+        if self._writer is not None:
+            self._writer.append_data(frame)
+        else:                                  # GIF: keep a compact palette image
+            from PIL import Image
+            self.frames.append(Image.fromarray(frame).quantize(colors=128, method=Image.Quantize.MEDIANCUT,
+                                                               dither=Image.Dither.NONE))
+
+    def _mp4_writer(self, filename):
+        import imageio.v2 as imageio
+
+        return imageio.get_writer(filename, fps=self.fps, codec="libx264", pixelformat="yuv420p",
+                                  macro_block_size=2, quality=7, ffmpeg_params=["-movflags", "+faststart"])
 
     def save(self, filename):
-        if not self.frames:
+        if self._writer is not None:          # streamed MP4: just close it
+            self._writer.close()
+        elif not self.frames:
             print("[GifRecorder] no frames recorded")
             return
-        if filename.lower().endswith(".mp4"):
-            import imageio.v2 as imageio
-
-            with imageio.get_writer(filename, fps=self.fps, codec="libx264", pixelformat="yuv420p",
-                                    macro_block_size=2, quality=7,
-                                    ffmpeg_params=["-movflags", "+faststart"]) as writer:
-                for frame in self.frames:
-                    writer.append_data(frame)
-            plt.close(self.fig)
-            self.renderer.close()
-            print(f"[GifRecorder] saved {len(self.frames)} frames -> {filename}")
-            return
-        from PIL import Image
-
-        imgs = [Image.fromarray(f).quantize(colors=128, method=Image.Quantize.MEDIANCUT,
-                                            dither=Image.Dither.NONE) for f in self.frames]
-        imgs[0].save(filename, save_all=True, append_images=imgs[1:], loop=0,
-                     duration=int(1000 / self.fps), optimize=True)
+        elif filename.lower().endswith(".mp4"):
+            with self._mp4_writer(filename) as writer:
+                for img in self.frames:
+                    writer.append_data(np.asarray(img.convert("RGB")))
+        else:
+            imgs = self.frames
+            imgs[0].save(filename, save_all=True, append_images=imgs[1:], loop=0,
+                         duration=int(1000 / self.fps), optimize=True)
         plt.close(self.fig)
         self.renderer.close()
-        print(f"[GifRecorder] saved {len(self.frames)} frames -> {filename}")
+        print(f"[GifRecorder] saved {self.n_frames} frames -> {filename}")

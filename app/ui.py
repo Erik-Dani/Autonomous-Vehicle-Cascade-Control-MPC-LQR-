@@ -22,7 +22,7 @@ from starlette.staticfiles import StaticFiles
 from starlette.responses import RedirectResponse
 
 from app import help as helptext
-from app import settings, viewer
+from app import limits, settings, viewer
 from app.jobs import QueueFull
 from app.schemas import ExperimentRequest
 from src.api import load_config
@@ -126,7 +126,9 @@ legend .help-link, .help-link { font-size: .85rem; font-weight: normal; margin-l
 .tip { font-size: .85rem; border-left: 3px solid #1baf7a; padding-left: .6rem; margin-top: .5rem; }
 .selector { display: flex; flex-wrap: wrap; gap: .5rem; margin: .5rem 0 1.25rem; }
 .selector a { margin: 0; }
-.video-box video { width: 100%; border-radius: .4rem; background: #000; }
+.video-box video, .video-box img { width: 100%; border-radius: .4rem; background: #000; }
+.notice { border-left: 4px solid #eda100; background: rgba(237, 161, 0, .08); padding: .7rem 1rem;
+          border-radius: .3rem; font-size: .9rem; margin-bottom: 1rem; }
 .viewer-msg { font-size: .9rem; margin-top: .5rem; }
 .track-preview { display: block; width: 100%; max-width: 260px; height: auto; margin: .25rem 0 .5rem; }
 figure img { width: 100%; background: #fff; border-radius: .4rem; }
@@ -208,17 +210,28 @@ def _fields(controller, scenario, shape="figure_eight", values=None):
         out = []
         for path, label in spec:
             ref = _get(base, path)
+            lo, hi, _ = limits.bounds(controller, path) or (None, None, None)
+            extra = {}
+            if not isinstance(ref, list):
+                if lo is not None:
+                    extra["min"] = f"{lo:g}"
+                if hi is not None:
+                    extra["max"] = f"{hi:g}"
+            rng = "" if lo is None and hi is None else f" Valores permitidos: {limits.describe(lo, hi)}."
             out.append(Label(label, Input(name=path, value=_fmt(values.get(path, ref)),
                                           type="text" if isinstance(ref, list) else "number",
-                                          step="any", required=True),
-                             title=texts[path]["what"]))
+                                          step="any", required=True, **extra),
+                             title=texts[path]["what"] + rng))
         return out
 
     def help_link(anchor):
         return A("¿Qué significa cada parámetro?", href=f"/help?controller={controller}#{anchor}",
                  target="_blank", cls="help-link")
 
-    parts = [Fieldset(Legend(Strong(f"Pista: {SHAPES[shape]}"),
+    notice = ([Div(Strong("Atención: "), helptext.LQR_TWIN, cls="notice")]
+              if controller == "lqr" and scenario == "digital_twin" else [])
+    parts = [*notice,
+             Fieldset(Legend(Strong(f"Pista: {SHAPES[shape]}"),
                              A("¿Qué pista elegir?", href=f"/help?controller={controller}#pista",
                                target="_blank", cls="help-link")),
                       Div(*inputs(TRACK_FIELDS[shape], helptext.TRACK), cls="fields")),
@@ -294,6 +307,24 @@ def _request_from_form(form):
         time, seed = float(form.get("time", 30)), int(float(form.get("seed", 0)))
     except ValueError:
         raise ValueError("tiempo o semilla no válidos")
+    labels = {path: label for path, label in specs}
+    cfg = load_config(settings.SCENARIOS[scenario].format(controller=controller),
+                      {"track": over.get("track", {}), "params": over.get("params", {}),
+                       "uncertainty": over.get("uncertainty", {})})
+    problems = []
+    for path, value, lo, hi in limits.violations(cfg):
+        base_path, _, idx = path.partition("[")
+        name = labels.get(base_path, base_path)
+        if idx:
+            name += f" (valor {int(idx.rstrip(']')) + 1})"
+        if path == "params.v_min_profile" and lo is None and hi == cfg["params"]["v_max_profile"]:
+            problems.append("la velocidad mínima del perfil no puede ser mayor que la máxima")
+        else:
+            verb = "estar" if lo is not None and hi is not None else "ser"
+            shown = f"{value:g}" if isinstance(value, (int, float)) else value
+            problems.append(f"«{name}» debe {verb} {limits.describe(lo, hi)} (se escribió {shown})")
+    if problems:
+        raise ValueError("; ".join(problems))
     track = {**base["track"], **over.get("track", {})}
     radius = min_turn_radius(build_track(**track))
     if radius < MIN_RADIUS:
@@ -339,6 +370,15 @@ def _status_block(jobs, job_id, local=False):
                        P(A("Volver a intentarlo con estos parámetros", href=f"/?from={job_id}")), id="status")
 
     summary = s.get("summary", {})
+    warn = None
+    if summary.get("unstable_at_s") is not None or summary.get("lost_track_at_s") is not None:
+        what = ("la simulación se volvió inestable a los {:.1f} s".format(summary["unstable_at_s"])
+                if summary.get("unstable_at_s") is not None
+                else "el carrito se salió del camino a los {:.1f} s".format(summary["lost_track_at_s"]))
+        why = (helptext.LQR_TWIN if s.get("controller") == "lqr" and s.get("scenario") == "digital_twin"
+               else "Los parámetros elegidos no permiten seguir el camino; pruebe valores más cercanos a los "
+                    "originales o una pista más suave. Es un resultado del experimento, no una falla.")
+        warn = Div(Strong(f"En este experimento {what}. "), why, cls="notice")
     rows = []
     for key, label, fmt in SUMMARY:
         v = summary.get(key)
@@ -349,7 +389,7 @@ def _status_block(jobs, job_id, local=False):
     with open(cfg_path, encoding="utf-8") as f:
         cfg_text = f.read()
     return Div(
-        Article(head, P(f"Duración de la simulación: {s.get('duration_s', 0):.1f} s de cómputo."),
+        Article(head, warn, P(f"Duración de la simulación: {s.get('duration_s', 0):.1f} s de cómputo."),
                 Grid(Table(Tbody(*rows), cls="summary"),
                      Div(P(Strong("Descargas")), *[Div(a, style="margin-bottom:.5rem") for a in files],
                          P(A("Repetir con otros parámetros", href=f"/?from={job_id}")),
@@ -364,16 +404,30 @@ def _status_block(jobs, job_id, local=False):
 def _video_block(jobs, job_id, s, local):
     """Video of the run (if recorded) and button to open the MuJoCo viewer (local only)."""
     parts = [H3("Simulación en MuJoCo")]
-    try:
-        jobs.file(job_id, settings.VIDEO)
-        url = f"/api/experiments/{job_id}/files/{settings.VIDEO}"
-        parts += [Div(Video(src=url, controls=True, preload="metadata", playsinline=True), cls="video-box"),
+    found = None
+    for name in (settings.VIDEO, settings.VIDEO_GIF):
+        try:
+            jobs.file(job_id, name)
+            found = name
+            break
+        except KeyError:
+            pass
+    if found:
+        url = f"/api/experiments/{job_id}/files/{found}"
+        media = (Video(src=url, controls=True, preload="metadata", playsinline=True) if found.endswith(".mp4")
+                 else Img(src=url, alt="Animación de la simulación en MuJoCo"))
+        parts += [Div(media, cls="video-box"),
                   P(Small("Video en tiempo real: vista 3D de MuJoCo a la izquierda y el camino visto desde "
-                          "arriba a la derecha. ", A("Descargar el video", href=url, download=settings.VIDEO)))]
-    except KeyError:
+                          "arriba a la derecha. ", A("Descargar", href=url, download=found)))]
+        if found.endswith(".gif"):
+            parts.append(P(Small("Se guardó como GIF porque falta la librería imageio-ffmpeg. Para obtener un "
+                                 "video MP4 (más liviano y con controles de reproducción), ejecute ",
+                                 Code("python -m pip install -r requirements.txt"),
+                                 " y vuelva a encender la plataforma.")))
+    else:
         if s.get("video_error"):
-            parts.append(P(Small("No se pudo grabar el video en este servidor (", s["video_error"],
-                                 "). El experimento se hizo sin video.")))
+            parts.append(P(Small("No se pudo grabar el video en este computador (", s["video_error"][:300],
+                                 "). El experimento se hizo sin video; el botón del visor sigue disponible.")))
         else:
             parts.append(P(Small("Este experimento se lanzó sin video. Para verlo, use ",
                                  A("Repetir con otros parámetros", href=f"/?from={job_id}"),
@@ -388,10 +442,17 @@ def _video_block(jobs, job_id, s, local):
 # ------------------------------------------------------------------------------
 # help page
 # ------------------------------------------------------------------------------
-def _help_card(label, key, default, text):
+KIND = {"tested": "mínimo comprobado en simulación", "physical": "límite físico o matemático"}
+
+
+def _help_card(label, key, default, text, rng=None):
+    lo, hi, kind = rng or (None, None, None)
+    allowed = (P("Valores permitidos: ", Strong(limits.describe(lo, hi)), Small(f" ({KIND[kind]})"),
+                 cls="help-meta") if kind else None)
     return Article(
         H4(label),
         P(Code(key.split(".", 1)[1]), " · por defecto: ", Strong(_fmt(default)), cls="help-meta"),
+        allowed,
         P(text["what"]),
         Div(Span("▲"), Span(Strong("Si se aumenta: "), text["up"]), cls="effect"),
         Div(Span("▼"), Span(Strong("Si se disminuye: "), text["down"]), cls="effect"),
@@ -458,7 +519,7 @@ def _help_page(controller):
             H3("Parámetros de las pistas", style="margin-top:1.5rem"),
             P("Aparecen en el formulario según la pista elegida. Una pista con curvas más cerradas "
               "que 15 cm de radio no se acepta, porque el carrito no puede girar tanto."),
-            Div(*[_help_card(label, path, _get(nominal, path), helptext.TRACK[path])
+            Div(*[_help_card(label, path, _get(nominal, path), helptext.TRACK[path], limits.TRACK[path])
                   for spec in TRACK_FIELDS.values() for path, label in spec], cls="help-grid"),
             id="pista", cls="help-section"),
 
@@ -467,8 +528,12 @@ def _help_page(controller):
             selector,
             P(f"Parámetros de ", Strong(CONTROLLERS[controller]),
               " que se pueden cambiar en el formulario. Los efectos descritos son la tendencia "
-              "habitual; conviene cambiar un parámetro a la vez y comparar con el historial."),
-            Div(*[_help_card(label, path, _get(nominal, path), helptext.PARAMS[controller][path])
+              "habitual; conviene cambiar un parámetro a la vez y comparar con el historial. Cada "
+              "parámetro tiene un rango permitido: el mínimo comprobado se obtuvo bajando el parámetro "
+              "en simulación hasta que el carrito dejaba de seguir el ocho; valores fuera del rango no "
+              "se aceptan."),
+            Div(*[_help_card(label, path, _get(nominal, path), helptext.PARAMS[controller][path],
+                             limits.bounds(controller, path))
                   for path, label in FIELDS[controller]], cls="help-grid"),
             id="parametros", cls="help-section"),
 
@@ -477,7 +542,7 @@ def _help_page(controller):
               ". Describen las imperfecciones del carrito real: sensores, servo, motor y diferencias "
               "físicas. Poner un valor en 0 elimina esa fuente de error, lo que permite ver cuánto "
               "influye cada una."),
-            Div(*[_help_card(label, path, _get(twin, path), helptext.TWIN[path])
+            Div(*[_help_card(label, path, _get(twin, path), helptext.TWIN[path], limits.TWIN[path])
                   for path, label in TWIN_FIELDS], cls="help-grid"),
             id="gemelo", cls="help-section"),
 

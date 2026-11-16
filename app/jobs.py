@@ -21,6 +21,7 @@ import shutil
 import time
 import uuid
 from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
+from concurrent.futures.process import BrokenProcessPool
 
 from app import settings
 from app.worker import STATUS, run_experiment, write_status
@@ -77,7 +78,12 @@ class JobManager:
                               scenario=request.scenario, time=request.time,
                               seed=request.seed, label=request.label,
                               shape=cfg["track"]["shape"], video=request.video)
-        self.pool.submit(run_experiment, job_dir, cfg, request.video)
+        try:
+            future = self.pool.submit(run_experiment, job_dir, cfg, request.video)
+        except BrokenProcessPool:                   # a previous worker died: start a new pool
+            self._pool = None
+            future = self.pool.submit(run_experiment, job_dir, cfg, request.video)
+        future.add_done_callback(lambda f, d=job_dir: self._check_crash(f, d))
         return status
 
     def get(self, job_id):
@@ -125,6 +131,34 @@ class JobManager:
         if status["state"] in ACTIVE:
             raise ValueError("an experiment that is queued or running cannot be deleted")
         shutil.rmtree(self._dir(job_id))
+
+    def _check_crash(self, future, job_dir):
+        """If the worker process died (e.g. the OpenGL driver aborted while recording a
+        video), mark the experiment as failed instead of leaving it 'running' forever."""
+        exc = future.exception() if not future.cancelled() else None
+        if exc is None:
+            return
+        try:
+            with open(os.path.join(job_dir, STATUS), encoding="utf-8") as f:
+                state = json.load(f).get("state")
+        except (OSError, ValueError):
+            state = None
+        if state in ACTIVE:
+            write_status(job_dir, state="error", finished=time.time(),
+                         error=("the simulation process stopped unexpectedly"
+                                + (" (possibly while recording the video: try without video)"
+                                   if self._asked_video(job_dir) else "")
+                                + f": {type(exc).__name__}"))
+        if isinstance(exc, BrokenProcessPool):
+            self._pool = None
+
+    @staticmethod
+    def _asked_video(job_dir):
+        try:
+            with open(os.path.join(job_dir, "request.json"), encoding="utf-8") as f:
+                return bool(json.load(f).get("video"))
+        except (OSError, ValueError):
+            return False
 
     def _mark_interrupted(self):
         for s in self.list():

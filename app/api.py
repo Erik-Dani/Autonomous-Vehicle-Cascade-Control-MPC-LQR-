@@ -15,7 +15,7 @@ from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import FileResponse
 
 from app import settings
-from app import viewer
+from app import limits, viewer
 from app.jobs import QueueFull
 from app.schemas import ExperimentRequest
 from src.api import CONTROLLERS, load_config
@@ -44,13 +44,17 @@ def health(request: Request):
 @router.get("/controllers")
 def controllers():
     """Configuration used by every (controller, scenario); any ``params`` or
-    ``uncertainty`` key shown here can be changed in ``POST /api/experiments``."""
+    ``uncertainty`` key shown here can be changed in ``POST /api/experiments``.
+    ``limits`` gives the allowed range of each one (``tested``: minimum found by
+    simulation; ``physical``: limit of the car or of the mathematics)."""
     out = {}
     for c in CONTROLLERS:
         out[c] = {}
         for scenario, pattern in settings.SCENARIOS.items():
             cfg = load_config(pattern.format(controller=c))
             out[c][scenario] = {k: cfg[k] for k in ("track", "params", "uncertainty")}
+        out[c]["limits"] = {path: {"min": lo, "max": hi, "kind": kind}
+                            for path, (lo, hi, kind) in {**limits.PARAMS[c], **limits.TWIN, **limits.TRACK}.items()}
     return out
 
 

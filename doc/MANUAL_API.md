@@ -297,7 +297,52 @@ El servidor revisa la petición antes de aceptarla:
 * el nombre del parámetro debe existir;
 * el valor debe ser del mismo tipo que el original (un número donde hay un número, una lista del
   mismo tamaño donde hay una lista, un entero donde hay un entero);
-* `time` no puede superar el máximo del servidor.
+* `time` no puede superar el máximo del servidor;
+* cada parámetro debe estar dentro de su **rango permitido** (tabla siguiente).
+
+Los mínimos de la tabla se obtuvieron por simulación: cada parámetro se bajó, uno a la
+vez, en el ocho y en el escenario ideal durante 30 s, y el mínimo es el menor valor con el que el
+carrito no se sale del camino, la simulación es estable, el error lateral no pasa de 10 cm y el
+carrito sigue avanzando. Los máximos y los límites de los demás parámetros son físicos (torque máximo de 0.098 N·m del motor,
+dirección máxima de unos 30° del servo) o matemáticos. La velocidad mínima del perfil no puede ser
+mayor que la máxima. La lista completa, con todos los parámetros, está en `GET /api/controllers`
+(campo `limits`).
+
+| Controlador | Parámetro | Valores permitidos |
+|---|---|---|
+| LQR | `v_target` | ≥ 0.1 |
+| LQR | `eta` | ≥ 0.8 |
+| LQR | `max_torque` | entre 0.002 y 0.098 |
+| LQR | `lookahead` | ≥ 0.045 |
+| LQR | `Q` | ≥ [0, 0.7, 0, 0] |
+| LQR | `R` | ≥ [0.25, 0.2] |
+| MPC | `horizon` | entre 6 y 40 |
+| MPC | `eta` | ≥ 2.5 |
+| MPC | `v_max_profile` | ≥ 0.1 |
+| MPC | `v_min_profile` | ≥ 0.05 |
+| MPC | `weights.Q_pos` | ≥ 0 |
+| MPC | `weights.Q_yaw` | ≥ 0.4 |
+| MPC | `weights.Q_v` | ≥ 0 |
+| MPC | `weights.R_steer` | ≥ 0 |
+| MPC | `weights.R_accel` | ≥ 0 |
+| MPC | `weights.R_dsteer` | ≥ 0 |
+| MPC | `weights.R_daccel` | ≥ 0 |
+| Cascada | `horizon` | entre 1 y 100 |
+| Cascada | `eta` | ≥ 6 |
+| Cascada | `q_v` | ≥ 0.2 |
+| Cascada | `r_u` | ≥ 0 |
+| Cascada | `v_max_profile` | ≥ 0.1 |
+| Cascada | `v_min_profile` | ≥ 0.05 |
+| Cascada | `Q_lat` | ≥ 0 |
+| Cascada | `Q_yaw` | ≥ 0 |
+| Cascada | `Qi` | ≥ 0 |
+| Cascada | `R` | ≥ 0.02 |
+| Cascada | `lookahead_straight` | ≥ 0.0025 |
+| Cascada | `lookahead_curve` | ≥ 0 |
+
+La semilla (`seed`) debe ser un entero mayor o igual a 0. Los parámetros del gemelo digital solo
+tienen límites físicos (por ejemplo, el ruido no puede ser negativo), porque el gemelo debe parecerse
+al carrito real aunque con eso algún controlador falle.
 
 Si algo no cumple, el experimento no se crea y la respuesta explica el motivo (sección 9).
 
@@ -349,6 +394,7 @@ Se descargan con `GET /api/experiments/{id}/files/{nombre}`:
 | `config.yaml` | La configuración completa usada; con ella se repite el experimento exactamente |
 | `plot.svg` | Figura con la trayectoria, el error lateral y la velocidad |
 | `recorrido.mp4` | Video de la simulación en MuJoCo, en tiempo real (solo si se pidió con `"video": true`) |
+| `recorrido.gif` | El mismo video en formato GIF, si en el servidor falta `imageio-ffmpeg` |
 
 Columnas de `timeseries.csv`:
 
@@ -428,6 +474,7 @@ Los mensajes del servidor están en inglés. Los más comunes:
 | `422` | `params.Q must be a list of 4 numbers` | La lista no tiene el tamaño correcto | Revisar el tamaño en `/api/controllers` |
 | `422` | `Input should be 'lqr', 'mpc' or 'cascade'` | Controlador desconocido | Usar uno de los tres nombres |
 | `422` | `time must be <= 120 s` | Tiempo mayor que el máximo | Reducir `time` |
+| `422` | `params.Qi = -1 is out of range (≥ 0)` | Un parámetro está fuera de su rango permitido | Usar un valor dentro del rango (sección 5.5) |
 | `422` | `with video, time must be <= 60 s` | Se pidió video con más de 60 s | Reducir `time` o quitar `video` |
 | `403` | `the MuJoCo viewer can only be opened ...` | Se pidió el visor desde otro computador | Usar el video, o abrir el visor en el computador del servidor |
 | `422` | `track.shape must be one of [...]` | Pista desconocida | Usar `figure_eight`, `circle` o `wavy_oval` |

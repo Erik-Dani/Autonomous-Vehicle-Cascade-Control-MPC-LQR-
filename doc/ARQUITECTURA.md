@@ -341,6 +341,50 @@ Aumentar un peso de $Q$ penaliza más ese error; aumentar un peso de $R$ produce
 control más suaves. La pista se ajusta en el bloque `track` (`scale`: tamaño del ocho en metros;
 `num_points`: número de puntos).
 
+### 6.5.1 Rangos permitidos en la plataforma web
+
+La plataforma web y su API solo aceptan valores dentro de un rango, definido en
+[`app/limits.py`](../app/limits.py). Para los parámetros del formulario, el mínimo se obtuvo por
+simulación: se bajó cada parámetro, uno a la vez y con los demás en su valor por defecto, en el ocho
+y en el escenario ideal durante 30 s; el mínimo es el menor valor desde el cual todos los valores
+probados hasta el de defecto cumplen que el vehículo no se sale del camino, la simulación es estable,
+el error lateral máximo es de 10 cm o menos y la velocidad media es de al menos 0.05 m/s. La prueba
+`tests/test_limits.py` repite esa simulación en cada mínimo. Los demás parámetros tienen límites
+físicos o matemáticos. `run.py` y `src/api.py` no aplican estos rangos, para permitir explorar
+fuera de ellos.
+
+| Controlador | Parámetro | Valores permitidos |
+|---|---|---|
+| LQR | `v_target` | ≥ 0.1 |
+| LQR | `eta` | ≥ 0.8 |
+| LQR | `max_torque` | entre 0.002 y 0.098 |
+| LQR | `lookahead` | ≥ 0.045 |
+| LQR | `Q` | ≥ [0, 0.7, 0, 0] |
+| LQR | `R` | ≥ [0.25, 0.2] |
+| MPC | `horizon` | entre 6 y 40 |
+| MPC | `eta` | ≥ 2.5 |
+| MPC | `v_max_profile` | ≥ 0.1 |
+| MPC | `v_min_profile` | ≥ 0.05 |
+| MPC | `weights.Q_pos` | ≥ 0 |
+| MPC | `weights.Q_yaw` | ≥ 0.4 |
+| MPC | `weights.Q_v` | ≥ 0 |
+| MPC | `weights.R_steer` | ≥ 0 |
+| MPC | `weights.R_accel` | ≥ 0 |
+| MPC | `weights.R_dsteer` | ≥ 0 |
+| MPC | `weights.R_daccel` | ≥ 0 |
+| Cascada | `horizon` | entre 1 y 100 |
+| Cascada | `eta` | ≥ 6 |
+| Cascada | `q_v` | ≥ 0.2 |
+| Cascada | `r_u` | ≥ 0 |
+| Cascada | `v_max_profile` | ≥ 0.1 |
+| Cascada | `v_min_profile` | ≥ 0.05 |
+| Cascada | `Q_lat` | ≥ 0 |
+| Cascada | `Q_yaw` | ≥ 0 |
+| Cascada | `Qi` | ≥ 0 |
+| Cascada | `R` | ≥ 0.02 |
+| Cascada | `lookahead_straight` | ≥ 0.0025 |
+| Cascada | `lookahead_curve` | ≥ 0 |
+
 ### 6.6 Opciones de la línea de comandos
 
 Los tres programas de `src/simulations/` y `run.py` aceptan:
@@ -441,7 +485,7 @@ y el modelo de incertidumbre.
 
 | Comando | Qué verifica |
 |---|---|
-| `python -m pytest` | 89 pruebas unitarias y de integración |
+| `python -m pytest` | 144 pruebas unitarias y de integración (unos 2 minutos) |
 | `python -m pytest --nbmake notebooks/` | Que los seis cuadernos se ejecutan de principio a fin |
 
 Las pruebas verifican:
@@ -455,7 +499,8 @@ Las pruebas verifican:
 - que la calibración reproduce $\eta \approx 260.8$;
 - que los archivos de configuración son válidos y que los nominales reproducen exactamente los programas;
 - los modelos de sensores, actuadores y planta, y que el ruido se repite con la misma semilla;
-- la plataforma web: validación de peticiones, rutas de la API, ejecución completa de un experimento, páginas, que la ayuda describe todos los parámetros del formulario, el video (y que el experimento se conserva si el video falla) y que el visor de MuJoCo solo se abre desde el mismo computador.
+- la plataforma web: validación de peticiones, rutas de la API, ejecución completa de un experimento, páginas, que la ayuda describe todos los parámetros del formulario, el video (y que el experimento se conserva si el video falla) y que el visor de MuJoCo solo se abre desde el mismo computador;
+- que cada parámetro fuera de su rango se rechaza y que el vehículo funciona en el mínimo comprobado de cada parámetro del formulario.
 
 Agregue `-v` para ver cada prueba. GitHub Actions corre ambos comandos en cada cambio subido al
 repositorio, en Windows y Ubuntu; el resultado se ve en la pestaña **Actions** y en el indicador

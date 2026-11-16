@@ -35,12 +35,19 @@ def _finite(d):
     return {k: (None if isinstance(v, float) and not math.isfinite(v) else v) for k, v in d.items()}
 
 
+def _has_ffmpeg():
+    """True if MP4 videos can be written (imageio + imageio-ffmpeg installed)."""
+    import importlib.util
+    return all(importlib.util.find_spec(m) is not None for m in ("imageio", "imageio_ffmpeg"))
+
+
 def run_experiment(job_dir, cfg, video=False):
     """Simulate ``cfg`` and leave ``timeseries.csv``, ``summary.json``, ``config.yaml`` and ``plot.svg``.
 
-    With ``video`` the MuJoCo scene is also recorded in real time to ``recorrido.mp4``.
-    If the video cannot be made (no OpenGL, missing ffmpeg...), the experiment is
-    repeated without it and ``video_error`` explains why.
+    With ``video`` the MuJoCo scene is also recorded in real time to ``recorrido.mp4``
+    or, if ``imageio-ffmpeg`` is not installed, to ``recorrido.gif``. If the video
+    cannot be made at all (e.g. no OpenGL), the experiment is repeated without it
+    and ``video_error`` explains why.
     """
     os.environ.setdefault("MPLBACKEND", "Agg")
     from src.api import save_results, simulate, summarize
@@ -58,14 +65,23 @@ def run_experiment(job_dir, cfg, video=False):
     try:
         res = None
         if video:
-            try:
-                res = simulate(cfg, progress=progress, gif=os.path.join(job_dir, "recorrido.mp4"),
-                               video_speedup=1.0)
-            except Exception as exc:                   # keep the experiment, drop the video
-                partial = os.path.join(job_dir, "recorrido.mp4")
-                if os.path.exists(partial):
-                    os.remove(partial)
-                write_status(job_dir, video_error=f"{type(exc).__name__}: {exc}", progress=0.0)
+            formats = ["mp4", "gif"] if _has_ffmpeg() else ["gif"]
+            errors = []
+            for fmt in formats:                        # MP4 first; GIF if MP4 is not possible
+                target = os.path.join(job_dir, f"recorrido.{fmt}")
+                write_status(job_dir, video_format=fmt, progress=0.0)
+                last[0] = 0.0
+                try:
+                    res = simulate(cfg, progress=progress, gif=target, video_speedup=1.0)
+                    break
+                except Exception as exc:               # keep the experiment, try the next format
+                    errors.append(f"{fmt}: {type(exc).__name__}: {exc}")
+                    try:
+                        os.remove(target)
+                    except OSError:
+                        pass
+            if res is None:
+                write_status(job_dir, video_error=" | ".join(errors), video_format=None, progress=0.0)
                 last[0] = 0.0
         if res is None:
             res = simulate(cfg, progress=progress)

@@ -37,6 +37,7 @@ Script    ─► API (FastAPI, /api) ────┴─► validación ─► co
 | API | `app/api.py` | Rutas JSON bajo `/api` |
 | Interfaz | `app/ui.py` | Páginas en español; usa la misma cola que la API |
 | Ayuda | `app/help.py` | Textos de la página Ayuda y de las descripciones del formulario |
+| Rangos | `app/limits.py` | Valores permitidos de cada parámetro (mínimos comprobados y límites físicos) |
 | Validación | `app/schemas.py` | Modelo de la petición y control de los parámetros |
 | Cola | `app/jobs.py` | Crea la carpeta del experimento y lo encola en un grupo de procesos |
 | Trabajador | `app/worker.py` | Ejecuta la simulación y escribe el estado y los resultados |
@@ -67,6 +68,7 @@ Cada experimento queda en `results/web/<id>/`:
 | `summary.json` | Métricas escalares y RMS de cada vuelta |
 | `plot.svg` | Figura del experimento |
 | `recorrido.mp4` | Video de la simulación en MuJoCo, en tiempo real (solo si se pidió) |
+| `recorrido.gif` | El mismo video como GIF, cuando falta `imageio-ffmpeg` |
 
 ## 2. Ejecución local
 
@@ -98,7 +100,9 @@ python -m app --host 0.0.0.0 --port 8000
 6. **Ver la simulación en MuJoCo**, de dos maneras:
    * **Video**: con la casilla *Grabar video de la simulación* del formulario (hasta 60 s simulados),
      la página de resultados muestra un video MP4 en tiempo real con la vista 3D de MuJoCo y el
-     camino visto desde arriba. Funciona igual en local y en línea.
+     camino visto desde arriba. Funciona igual en local y en línea. Si falta la librería
+     `imageio-ffmpeg`, se guarda como GIF (más pesado, sin controles de reproducción); si el
+     computador no puede dibujar la escena 3D, el experimento se hace sin video y la página lo indica.
    * **Visor interactivo**: el botón *Abrir en el visor de MuJoCo* de la página de resultados repite
      el experimento (misma configuración y semilla) en la ventana 3D de MuJoCo, donde se mueve la
      cámara con el ratón. La ventana se abre en el computador que corre la plataforma, por eso el

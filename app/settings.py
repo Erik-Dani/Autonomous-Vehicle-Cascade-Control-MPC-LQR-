@@ -29,7 +29,8 @@ MAX_TIME = float(os.environ.get("PLATFORM_MAX_TIME", "120"))
 EXECUTOR = os.environ.get("PLATFORM_EXECUTOR", "process")
 MAX_VIDEO_TIME = float(os.environ.get("PLATFORM_MAX_VIDEO_TIME", "60"))
 VIEWER = os.environ.get("PLATFORM_VIEWER", "1") == "1"
-VIDEO = "recorrido.mp4"           # name of the video file of an experiment
+VIDEO = "recorrido.mp4"           # video of an experiment (H.264, needs imageio-ffmpeg)
+VIDEO_GIF = "recorrido.gif"       # used instead when imageio-ffmpeg is not installed
 
 # configuration file used for each (controller, scenario)
 SCENARIOS = {
@@ -44,4 +45,5 @@ FILES = {
     "config.yaml": "text/yaml",
     "plot.svg": "image/svg+xml",
     VIDEO: "video/mp4",
+    VIDEO_GIF: "image/gif",
 }
