@@ -179,3 +179,59 @@ def test_form_with_course(client):
     bad = client.post("/experiments", data={"controller": "cascade", "scenario": "nominal", "shape": "circle",
                                              "track.radius": "0.05", "time": "2", "seed": "0"})
     assert "No se pudo lanzar" in bad.text and "15 cm" in bad.text
+
+
+# ------------------------------------------------------------------ video and MuJoCo viewer
+def _can_render():
+    try:
+        import mujoco
+        from src.components.vehicle.mujoco_car import MODEL_PATH
+        mujoco.Renderer(mujoco.MjModel.from_xml_path(MODEL_PATH), 64, 64).close()
+        import imageio_ffmpeg  # noqa: F401
+        return True
+    except Exception:
+        return False
+
+
+def test_video_time_limit(client):
+    r = client.post("/api/experiments", json={"time": 90, "video": True})
+    assert r.status_code == 422 and "video" in r.text
+
+
+def test_video_failure_keeps_experiment(client, monkeypatch):
+    import src.components.visualization.recorder as recorder
+
+    def broken(*args, **kwargs):
+        raise RuntimeError("no OpenGL here")
+    monkeypatch.setattr(recorder, "GifRecorder", broken)
+    job_id = client.post("/api/experiments", json={"time": 2, "video": True}).json()["id"]
+    s = _wait(client, job_id)
+    assert s["state"] == "done" and "no OpenGL" in s["video_error"]
+    assert client.get(f"/api/experiments/{job_id}/files/recorrido.mp4").status_code == 404
+    assert "No se pudo grabar el video" in client.get(f"/experiments/{job_id}").text
+
+
+@pytest.mark.skipif(not _can_render(), reason="no off-screen OpenGL on this machine")
+def test_video_is_recorded(client):
+    job_id = client.post("/api/experiments", json={"time": 2, "video": True}).json()["id"]
+    assert _wait(client, job_id)["state"] == "done"
+    r = client.get(f"/api/experiments/{job_id}/files/recorrido.mp4")
+    assert r.status_code == 200 and r.headers["content-type"] == "video/mp4" and len(r.content) > 1000
+    assert "<video" in client.get(f"/experiments/{job_id}").text
+
+
+def test_viewer_only_from_same_computer(client, monkeypatch):
+    from app import viewer
+    job_id = client.post("/api/experiments", json={"time": 1}).json()["id"]
+    assert _wait(client, job_id)["state"] == "done"
+    # the test client is not 127.0.0.1: the viewer is refused and its button is not shown
+    assert client.post(f"/api/experiments/{job_id}/viewer").status_code == 403
+    assert "Abrir en el visor de MuJoCo" not in client.get(f"/experiments/{job_id}").text
+    # from the same computer: run.py is started with the saved configuration
+    calls = []
+    monkeypatch.setattr(viewer, "available", lambda request: True)
+    monkeypatch.setattr(viewer.subprocess, "Popen", lambda cmd, **kw: calls.append(cmd) or type("P", (), {"pid": 1})())
+    assert "Abrir en el visor de MuJoCo" in client.get(f"/experiments/{job_id}").text
+    assert client.post(f"/api/experiments/{job_id}/viewer").json()["opened"]
+    assert "Se abrió la ventana" in client.post(f"/experiments/{job_id}/viewer").text
+    assert calls[0][1].endswith("run.py") and calls[0][2].endswith("config.yaml") and "--headless" not in calls[0]

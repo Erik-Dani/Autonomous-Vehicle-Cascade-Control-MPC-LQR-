@@ -42,6 +42,8 @@ motor noise and variation of the physical parameters.
   length, curvature, speed profile) and signal filters.
 * Interactive viewer **or** headless runs, with GIF recording.
 * The **same error metric** in the three examples, so the results are comparable.
+* **See the simulation in MuJoCo from the web platform**: a real-time video of each experiment, and a
+  button that opens the interactive MuJoCo viewer when the platform runs on the same computer.
 * **Three closed courses**: the original figure-eight, a circle and a wavy oval (zig-zag on an oval).
 * **Experiments defined in text files** (`configs/*.yaml`), run with `run.py`, with text results
   (CSV, JSON, YAML).
@@ -51,7 +53,7 @@ motor noise and variation of the physical parameters.
   part, including a Monte Carlo robustness study.
 * **Web experimentation platform** (FastHTML + FastAPI): form, simulation queue, downloadable
   results, history and JSON API, ready to deploy with Docker.
-* 84 `pytest` tests plus execution of every notebook, run on every push with GitHub Actions
+* 89 `pytest` tests plus execution of every notebook, run on every push with GitHub Actions
   (Ubuntu and Windows).
 
 ## Requirements

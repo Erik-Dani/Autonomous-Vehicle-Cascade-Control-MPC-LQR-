@@ -66,6 +66,7 @@ Cada experimento queda en `results/web/<id>/`:
 | `timeseries.csv` | Series de tiempo (mismas columnas que `run.py`) |
 | `summary.json` | Métricas escalares y RMS de cada vuelta |
 | `plot.svg` | Figura del experimento |
+| `recorrido.mp4` | Video de la simulación en MuJoCo, en tiempo real (solo si se pidió) |
 
 ## 2. Ejecución local
 
@@ -94,6 +95,14 @@ python -m app --host 0.0.0.0 --port 8000
 5. **Ayuda** (`/help`): qué hace cada opción, cada parámetro (según el controlador elegido), el
    gemelo digital y cada resultado. En el formulario, al pasar el ratón sobre un parámetro aparece
    su descripción, y el enlace *¿Qué significa cada parámetro?* abre la ayuda del controlador elegido.
+6. **Ver la simulación en MuJoCo**, de dos maneras:
+   * **Video**: con la casilla *Grabar video de la simulación* del formulario (hasta 60 s simulados),
+     la página de resultados muestra un video MP4 en tiempo real con la vista 3D de MuJoCo y el
+     camino visto desde arriba. Funciona igual en local y en línea.
+   * **Visor interactivo**: el botón *Abrir en el visor de MuJoCo* de la página de resultados repite
+     el experimento (misma configuración y semilla) en la ventana 3D de MuJoCo, donde se mueve la
+     cámara con el ratón. La ventana se abre en el computador que corre la plataforma, por eso el
+     botón solo aparece cuando el navegador está en ese mismo computador.
 
 | Formulario | Resultado |
 |---|---|
@@ -116,7 +125,8 @@ La documentación interactiva está en `/docs` (se pueden probar las rutas desde
 | `POST` | `/api/experiments` | Encola un experimento; responde `202` con su `id` |
 | `GET` | `/api/experiments` | Lista de experimentos |
 | `GET` | `/api/experiments/{id}` | Estado, progreso y resumen |
-| `GET` | `/api/experiments/{id}/files/{nombre}` | `timeseries.csv`, `summary.json`, `config.yaml` o `plot.svg` |
+| `GET` | `/api/experiments/{id}/files/{nombre}` | `timeseries.csv`, `summary.json`, `config.yaml`, `plot.svg` o `recorrido.mp4` |
+| `POST` | `/api/experiments/{id}/viewer` | Abre el visor de MuJoCo (solo desde el mismo computador) |
 
 Cuerpo de `POST /api/experiments` (todos los campos son opcionales):
 
@@ -128,6 +138,7 @@ Cuerpo de `POST /api/experiments` (todos los campos son opcionales):
   "time": 60,
   "seed": 3,
   "label": "servo a 100 Hz",
+  "video": true,
   "params": {"Qi": 80},
   "uncertainty": {"servo": {"update_rate_hz": 100}}
 }
@@ -170,6 +181,9 @@ Todo se ajusta con variables de entorno; ninguna es obligatoria.
 | `PLATFORM_MAX_QUEUE` | `20` | Experimentos en cola o en curso permitidos |
 | `PLATFORM_MAX_TIME` | `120` | Tiempo simulado máximo por experimento [s] |
 | `PLATFORM_SECRET` | fijo | Clave de las cookies de sesión (cambiarla en producción) |
+| `PLATFORM_MAX_VIDEO_TIME` | `60` | Tiempo simulado máximo de un experimento con video [s] |
+| `PLATFORM_VIEWER` | `1` | `1` permite abrir el visor de MuJoCo desde el mismo computador; `0` lo desactiva |
+| `MUJOCO_GL` | (sin definir) | En un servidor Linux sin pantalla, `osmesa` o `egl` para poder grabar videos |
 
 El servidor debe correr con **un solo proceso de uvicorn**: las simulaciones ya se ejecutan en
 sus propios procesos (`PLATFORM_WORKERS`).
@@ -188,6 +202,11 @@ El volumen `/data` conserva los experimentos entre reinicios del contenedor. La 
 sirve para un servidor de la universidad o para un servicio en la nube que ejecute contenedores
 (definiendo `PORT` si el servicio lo exige). htmx y Pico CSS se sirven desde `app/static`, por lo
 que la interfaz no depende de servicios externos.
+
+La imagen incluye OSMesa (OpenGL por software) y define `MUJOCO_GL=osmesa`, así que los videos
+también se graban en un servidor sin pantalla; sin tarjeta gráfica, grabar 60 s tarda unos 2 a 3
+minutos. El visor interactivo queda desactivado (`PLATFORM_VIEWER=0`), porque en un servidor no
+hay pantalla donde abrirlo.
 
 Recursos orientativos: con `PLATFORM_WORKERS=1`, 1 núcleo y 1 GB de RAM bastan. Una simulación de
 60 s tarda entre 5 y 15 s de cómputo según el controlador.

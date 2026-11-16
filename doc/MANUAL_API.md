@@ -207,6 +207,7 @@ Todos los campos son opcionales. Si no se escriben, se usa el valor por defecto.
 | `time` | Tiempo simulado [s] | mayor que 0 y hasta 120 | `30` |
 | `seed` | Semilla del ruido; solo influye en el gemelo digital | entero ≥ 0 | `0` |
 | `label` | Etiqueta para reconocer el experimento | texto de hasta 80 caracteres | ninguna |
+| `video` | Grabar un video MP4 de la simulación en MuJoCo, en tiempo real | `true` o `false` (con `true`, `time` hasta 60) | `false` |
 | `track` | Pista y su tamaño | ver 5.4 | el ocho |
 | `params` | Cambios en los parámetros del controlador | ver 5.2 | sin cambios |
 | `uncertainty` | Cambios en el gemelo digital | ver 5.3 | sin cambios |
@@ -347,6 +348,7 @@ Se descargan con `GET /api/experiments/{id}/files/{nombre}`:
 | `summary.json` | El resumen anterior más el RMS de cada vuelta (`lap_rms_cm`) |
 | `config.yaml` | La configuración completa usada; con ella se repite el experimento exactamente |
 | `plot.svg` | Figura con la trayectoria, el error lateral y la velocidad |
+| `recorrido.mp4` | Video de la simulación en MuJoCo, en tiempo real (solo si se pidió con `"video": true`) |
 
 Columnas de `timeseries.csv`:
 
@@ -403,9 +405,16 @@ El enlace `page` abre el mismo experimento en la página web.
 
 ### `GET /api/experiments/{id}/files/{nombre}` — descargar un archivo
 
-* **Envía:** el `id` y el nombre del archivo (`timeseries.csv`, `summary.json`, `config.yaml` o
-  `plot.svg`).
+* **Envía:** el `id` y el nombre del archivo (`timeseries.csv`, `summary.json`, `config.yaml`,
+  `plot.svg` o `recorrido.mp4`).
 * **Devuelve:** el archivo. Si el experimento no ha terminado, devuelve `404`.
+
+### `POST /api/experiments/{id}/viewer` — abrir el visor de MuJoCo
+
+* **Envía:** el `id` en la ruta.
+* **Devuelve:** `{"opened": true, ...}` y abre la ventana 3D de MuJoCo con el mismo experimento.
+  La ventana aparece en el computador que corre el servidor, por eso solo se permite cuando la
+  petición sale de ese mismo computador; desde otro equipo devuelve `403`.
 
 ## 9. Errores frecuentes
 
@@ -419,6 +428,8 @@ Los mensajes del servidor están en inglés. Los más comunes:
 | `422` | `params.Q must be a list of 4 numbers` | La lista no tiene el tamaño correcto | Revisar el tamaño en `/api/controllers` |
 | `422` | `Input should be 'lqr', 'mpc' or 'cascade'` | Controlador desconocido | Usar uno de los tres nombres |
 | `422` | `time must be <= 120 s` | Tiempo mayor que el máximo | Reducir `time` |
+| `422` | `with video, time must be <= 60 s` | Se pidió video con más de 60 s | Reducir `time` o quitar `video` |
+| `403` | `the MuJoCo viewer can only be opened ...` | Se pidió el visor desde otro computador | Usar el video, o abrir el visor en el computador del servidor |
 | `422` | `track.shape must be one of [...]` | Pista desconocida | Usar `figure_eight`, `circle` o `wavy_oval` |
 | `422` | `the tightest curve of the course has a radius of ...` | La pista tiene una curva más cerrada de lo que el carrito puede girar | Aumentar el tamaño o reducir el número o la amplitud de las ondas |
 | `404` | `experiment not found` | El `id` no existe | Copiar el `id` completo de la respuesta del `POST` |
@@ -533,6 +544,11 @@ plt.show()
 Sí. Usa las mismas funciones (`src/api.py`). Con la misma configuración y la misma semilla, el
 resultado es idéntico.
 
+**¿Puedo ver la simulación en MuJoCo?**
+Sí, de dos maneras. Con `"video": true` en la petición, al terminar se descarga el video en
+`/api/experiments/{id}/files/recorrido.mp4`. Y si el servidor corre en el mismo computador,
+`POST /api/experiments/{id}/viewer` abre la ventana 3D interactiva de MuJoCo con ese experimento.
+
 **¿Cómo repito exactamente un experimento?**
 Se envía la misma petición (mismo controlador, escenario, tiempo, semilla y cambios). También se
 puede descargar su `config.yaml` y ejecutarlo con `python run.py config.yaml --headless`.
@@ -573,6 +589,7 @@ Petición completa de ejemplo:
   "time": 60,
   "seed": 3,
   "label": "servo a 100 Hz y Qi = 80",
+  "video": true,
   "params": {"Qi": 80},
   "uncertainty": {"servo": {"update_rate_hz": 100}}
 }

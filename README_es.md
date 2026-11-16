@@ -42,6 +42,8 @@ SG90, ruido en los motores y variación de los parámetros físicos.
   (*lookahead* por longitud de arco, curvatura, perfil de velocidad) y filtros.
 * Visor interactivo **o** ejecución sin interfaz gráfica (*headless*), con grabación de GIF.
 * La **misma métrica de error** en los tres ejemplos, para que los resultados sean comparables.
+* **Ver la simulación en MuJoCo desde la plataforma web**: video en tiempo real de cada experimento y un
+  botón que abre el visor interactivo de MuJoCo cuando la plataforma corre en el mismo computador.
 * **Tres pistas cerradas**: el ocho original, una circunferencia y un óvalo con ondas en zigzag.
 * **Experimentos definidos en archivos de texto** (`configs/*.yaml`) que se ejecutan con
   `run.py` y producen resultados en texto (CSV, JSON, YAML).
@@ -52,7 +54,7 @@ SG90, ruido en los motores y variación de los parámetros físicos.
   parte, incluido un análisis de robustez con Monte Carlo.
 * **Plataforma web de experimentación** (FastHTML + FastAPI): formulario, cola de simulaciones,
   resultados descargables, historial y API JSON, lista para publicarse con Docker.
-* 84 pruebas con `pytest` y ejecución automática de los cuadernos, que GitHub Actions corre en
+* 89 pruebas con `pytest` y ejecución automática de los cuadernos, que GitHub Actions corre en
   cada push (Ubuntu y Windows).
 
 ## Requisitos

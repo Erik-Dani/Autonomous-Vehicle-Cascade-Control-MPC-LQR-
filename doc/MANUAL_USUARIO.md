@@ -187,11 +187,18 @@ mientras use la plataforma.
    *Óvalo con ondas* en zigzag.
 2. Escriba el **tiempo simulado** (por ejemplo, 60 s para ver al menos una vuelta).
 3. Si quiere, cambie algún parámetro y escriba una **etiqueta** para reconocer el experimento.
+   Para ver el carrito en MuJoCo, marque **Grabar video de la simulación** (hasta 60 s).
 4. Pulse **Lanzar experimento**.
 
 **4. Ver el resultado.** La página muestra el avance y, al terminar, la tabla de resultados, las
 gráficas y los botones para descargar los datos. El enlace **Historial** reúne todos los
 experimentos realizados.
+
+**Ver el carrito en MuJoCo.** Si marcó *Grabar video*, la página de resultados muestra el video
+del recorrido en tiempo real: la vista 3D a la izquierda y el camino visto desde arriba a la
+derecha. Además, el botón **Abrir en el visor de MuJoCo** repite el experimento en la ventana 3D de
+MuJoCo, donde se puede mover la cámara (sección 3). Ese botón solo aparece cuando la plataforma
+corre en el mismo computador.
 
 **¿Dudas sobre un parámetro?** El enlace **Ayuda** del menú superior explica qué hace cada opción
 y cada parámetro según el controlador elegido, y cómo leer los resultados. En el formulario, basta
@@ -309,6 +316,7 @@ lista completa de parámetros y lo que hace cada uno está en
 | `unknown key ...` al usar un archivo de configuración | Un nombre está mal escrito. El mensaje muestra los nombres válidos. |
 | `simulation became unstable ...` | La simulación se volvió inestable (pasa, por ejemplo, con el LQR en el gemelo digital). Es un resultado del experimento, no una falla del programa. |
 | La página `http://127.0.0.1:8000` no abre | La plataforma no está encendida. Ejecute `python -m app` y deje esa terminal abierta. |
+| "No se pudo grabar el video" en los resultados | El computador no permitió dibujar la escena 3D (por ejemplo, sin tarjeta gráfica o por un controlador desactualizado). El experimento se hizo igual; use el botón del visor o actualice el controlador de video. |
 
 Si el problema continúa, abra un *issue* en la pestaña **Issues** del repositorio con el comando que
 ejecutó y el mensaje de error completo.

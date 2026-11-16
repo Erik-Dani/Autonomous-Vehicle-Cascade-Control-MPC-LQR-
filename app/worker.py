@@ -35,8 +35,13 @@ def _finite(d):
     return {k: (None if isinstance(v, float) and not math.isfinite(v) else v) for k, v in d.items()}
 
 
-def run_experiment(job_dir, cfg):
-    """Simulate ``cfg`` and leave ``timeseries.csv``, ``summary.json``, ``config.yaml`` and ``plot.svg``."""
+def run_experiment(job_dir, cfg, video=False):
+    """Simulate ``cfg`` and leave ``timeseries.csv``, ``summary.json``, ``config.yaml`` and ``plot.svg``.
+
+    With ``video`` the MuJoCo scene is also recorded in real time to ``recorrido.mp4``.
+    If the video cannot be made (no OpenGL, missing ffmpeg...), the experiment is
+    repeated without it and ``video_error`` explains why.
+    """
     os.environ.setdefault("MPLBACKEND", "Agg")
     from src.api import save_results, simulate, summarize
     from app.plots import experiment_figure
@@ -51,7 +56,19 @@ def run_experiment(job_dir, cfg):
             write_status(job_dir, progress=round(frac, 3))
 
     try:
-        res = simulate(cfg, progress=progress)
+        res = None
+        if video:
+            try:
+                res = simulate(cfg, progress=progress, gif=os.path.join(job_dir, "recorrido.mp4"),
+                               video_speedup=1.0)
+            except Exception as exc:                   # keep the experiment, drop the video
+                partial = os.path.join(job_dir, "recorrido.mp4")
+                if os.path.exists(partial):
+                    os.remove(partial)
+                write_status(job_dir, video_error=f"{type(exc).__name__}: {exc}", progress=0.0)
+                last[0] = 0.0
+        if res is None:
+            res = simulate(cfg, progress=progress)
         save_results(res, job_dir)
         experiment_figure(res, os.path.join(job_dir, "plot.svg"))
         write_status(job_dir, state="done", progress=1.0, finished=time.time(),

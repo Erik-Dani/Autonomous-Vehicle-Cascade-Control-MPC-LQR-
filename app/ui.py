@@ -17,12 +17,12 @@ from datetime import datetime
 from fasthtml.common import (A, Article, Button, Code, Details, Div, Fieldset, Footer, Form, H1, H2,
                              H3, H4, Header, Img, Input, Label, Legend, Li, Main, Nav, Ol, Option, P, Pre,
                              Progress, Select, Small, Span, Strong, Style, Summary, Table, Tbody, Td,
-                             Th, Thead, Title, Tr, Ul, FastHTML, Link, Meta, NotStr, Script)
+                             Th, Thead, Title, Tr, Ul, Video, FastHTML, Link, Meta, NotStr, Script)
 from starlette.staticfiles import StaticFiles
 from starlette.responses import RedirectResponse
 
 from app import help as helptext
-from app import settings
+from app import settings, viewer
 from app.jobs import QueueFull
 from app.schemas import ExperimentRequest
 from src.api import load_config
@@ -126,6 +126,8 @@ legend .help-link, .help-link { font-size: .85rem; font-weight: normal; margin-l
 .tip { font-size: .85rem; border-left: 3px solid #1baf7a; padding-left: .6rem; margin-top: .5rem; }
 .selector { display: flex; flex-wrap: wrap; gap: .5rem; margin: .5rem 0 1.25rem; }
 .selector a { margin: 0; }
+.video-box video { width: 100%; border-radius: .4rem; background: #000; }
+.viewer-msg { font-size: .9rem; margin-top: .5rem; }
 .track-preview { display: block; width: 100%; max-width: 260px; height: auto; margin: .25rem 0 .5rem; }
 figure img { width: 100%; background: #fff; border-radius: .4rem; }
 pre { max-height: 22rem; overflow: auto; font-size: .8rem; }
@@ -235,7 +237,7 @@ def _fields(controller, scenario, shape="figure_eight", values=None):
 
 
 def _form(controller="cascade", scenario="nominal", time=60.0, seed=0, label="", values=None, error=None,
-          shape="figure_eight"):
+          shape="figure_eight", video=False):
     swap = dict(hx_get="/form-fields", hx_target="#fields", hx_swap="outerHTML",
                 hx_include="[name=controller],[name=scenario],[name=shape]")
     tip = {name: what for name, what, _ in helptext.GENERAL}
@@ -263,6 +265,9 @@ def _form(controller="cascade", scenario="nominal", time=60.0, seed=0, label="",
                                                 placeholder="p. ej. Qi = 80"),
                    title=tip["Etiqueta"])),
         _fields(controller, scenario, shape, values),
+        Label(Input(type="checkbox", name="video", role="switch", checked=video),
+              f" Grabar video de la simulación en MuJoCo (tarda más; máximo {settings.MAX_VIDEO_TIME:g} s simulados)",
+              title=tip["Video"]),
         Button("Lanzar experimento", type="submit"),
         method="post", action="/experiments")
 
@@ -295,7 +300,10 @@ def _request_from_form(form):
         raise ValueError(f"la curva más cerrada de la pista tiene un radio de {radius * 100:.1f} cm y el "
                          f"carrito necesita al menos {MIN_RADIUS * 100:.0f} cm; use un tamaño mayor, menos "
                          "ondas o una amplitud menor")
-    return ExperimentRequest(controller=controller, scenario=scenario, time=time, seed=seed,
+    video = form.get("video") in ("on", "true", "1")
+    if video and time > settings.MAX_VIDEO_TIME:
+        raise ValueError(f"con video, el tiempo simulado debe ser de {settings.MAX_VIDEO_TIME:g} s o menos")
+    return ExperimentRequest(controller=controller, scenario=scenario, time=time, seed=seed, video=video,
                              label=(form.get("label") or "").strip() or None, track=over.get("track", {}),
                              params=over.get("params", {}), uncertainty=over.get("uncertainty", {}))
 
@@ -313,14 +321,16 @@ def _flatten(d, prefix=""):
 # ------------------------------------------------------------------------------
 # results
 # ------------------------------------------------------------------------------
-def _status_block(jobs, job_id):
+def _status_block(jobs, job_id, local=False):
     s = jobs.get(job_id)
     state = s["state"]
     head = H3(Span(STATES.get(state, state), cls=f"state-{state}"))
     if state in ("queued", "running"):
         pct = int(round(100 * s.get("progress", 0)))
         info = (f"Esperando turno (hay {s['queue_position']} antes)" if state == "queued" and s.get("queue_position")
-                else "Esperando turno" if state == "queued" else f"{pct} % del tiempo simulado")
+                else "Esperando turno" if state == "queued"
+                else "Guardando el video..." if s.get("video") and pct >= 100 and not s.get("video_error")
+                else f"{pct} % del tiempo simulado" + (" (grabando el video)" if s.get("video") and not s.get("video_error") else ""))
         return Article(head, Progress(value=str(pct), max="100"), P(info),
                        id="status", hx_get=f"/experiments/{job_id}/status",
                        hx_trigger="every 2s", hx_swap="outerHTML")
@@ -344,10 +354,35 @@ def _status_block(jobs, job_id):
                      Div(P(Strong("Descargas")), *[Div(a, style="margin-bottom:.5rem") for a in files],
                          P(A("Repetir con otros parámetros", href=f"/?from={job_id}")),
                          P(A("¿Cómo leer estos resultados?", href="/help#resultados", target="_blank"))))),
+        _video_block(jobs, job_id, s, local),
         Article(H3("Gráficas"), Img(src=f"/api/experiments/{job_id}/files/plot.svg",
                                     alt="Trayectoria, error lateral y velocidad")),
         Details(Summary("Configuración completa usada"), Pre(cfg_text)),
         id="status")
+
+
+def _video_block(jobs, job_id, s, local):
+    """Video of the run (if recorded) and button to open the MuJoCo viewer (local only)."""
+    parts = [H3("Simulación en MuJoCo")]
+    try:
+        jobs.file(job_id, settings.VIDEO)
+        url = f"/api/experiments/{job_id}/files/{settings.VIDEO}"
+        parts += [Div(Video(src=url, controls=True, preload="metadata", playsinline=True), cls="video-box"),
+                  P(Small("Video en tiempo real: vista 3D de MuJoCo a la izquierda y el camino visto desde "
+                          "arriba a la derecha. ", A("Descargar el video", href=url, download=settings.VIDEO)))]
+    except KeyError:
+        if s.get("video_error"):
+            parts.append(P(Small("No se pudo grabar el video en este servidor (", s["video_error"],
+                                 "). El experimento se hizo sin video.")))
+        else:
+            parts.append(P(Small("Este experimento se lanzó sin video. Para verlo, use ",
+                                 A("Repetir con otros parámetros", href=f"/?from={job_id}"),
+                                 " y marque «Grabar video».")))
+    if local:
+        parts += [Button("Abrir en el visor de MuJoCo", cls="secondary", hx_post=f"/experiments/{job_id}/viewer",
+                         hx_target=f"#viewer-{job_id}", hx_swap="innerHTML"),
+                  Div(id=f"viewer-{job_id}", cls="viewer-msg")]
+    return Article(*parts)
 
 
 # ------------------------------------------------------------------------------
@@ -490,7 +525,8 @@ def create_ui(jobs):
                 return _page("Nuevo experimento", H1("Nuevo experimento"),
                              P("Copia del experimento ", A(src, href=f"/experiments/{src}"), "."),
                              _form(r["controller"], r["scenario"], r["time"], r["seed"],
-                                   r.get("label") or "", values, shape=track.get("shape", "figure_eight")))
+                                   r.get("label") or "", values, shape=track.get("shape", "figure_eight"),
+                                   video=r.get("video", False)))
             except (KeyError, OSError, ValueError):
                 pass
         return _page("Nuevo experimento", H1("Nuevo experimento"),
@@ -527,7 +563,8 @@ def create_ui(jobs):
                     return default
             return _page("Nuevo experimento", H1("Nuevo experimento"),
                          _form(c, s, number("time", 60.0), number("seed", 0, int), form.get("label", ""),
-                               values, error=f"No se pudo lanzar: {msg}", shape=shape))
+                               values, error=f"No se pudo lanzar: {msg}", shape=shape,
+                               video=form.get("video") in ("on", "true", "1")))
         return RedirectResponse(f"/experiments/{status['id']}", status_code=303)
 
     @app.get("/experiments")
@@ -548,7 +585,7 @@ def create_ui(jobs):
         return _page("Historial", H1("Historial de experimentos"), Div(table, cls="overflow-auto"))
 
     @app.get("/experiments/{job_id}")
-    def experiment(job_id: str):
+    def experiment(req, job_id: str):
         try:
             s = jobs.get(job_id)
         except KeyError:
@@ -557,16 +594,29 @@ def create_ui(jobs):
         sub = (f"{CONTROLLERS.get(s['controller'])} · {SCENARIOS.get(s['scenario'])} · "
                f"pista: {SHAPES.get(s.get('shape', 'figure_eight'), '')} · "
                f"{s['time']:g} s simulados · semilla {s['seed']} · {_when(s.get('created'))}")
-        return _page(title, H1(title), P(sub), _status_block(jobs, job_id))
+        return _page(title, H1(title), P(sub), _status_block(jobs, job_id, viewer.available(req)))
 
     @app.get("/help")
     def help_page(controller: str = "cascade"):
         return _help_page(controller if controller in FIELDS else "cascade")
 
-    @app.get("/experiments/{job_id}/status")
-    def status(job_id: str):
+    @app.post("/experiments/{job_id}/viewer")
+    def open_in_viewer(req, job_id: str):
+        if not viewer.available(req):
+            return P("El visor de MuJoCo solo se puede abrir desde el computador donde corre la plataforma.",
+                     cls="error")
         try:
-            return _status_block(jobs, job_id)
+            s = jobs.get(job_id)
+            viewer.open_viewer(jobs._dir(job_id))
+        except (KeyError, OSError) as exc:
+            return P(f"No se pudo abrir el visor: {exc}", cls="error")
+        return P(f"Se abrió la ventana de MuJoCo en este computador. Muestra el mismo experimento en tiempo "
+                 f"real y se cierra sola a los {s['time']:g} s; también puede cerrarla antes.")
+
+    @app.get("/experiments/{job_id}/status")
+    def status(req, job_id: str):
+        try:
+            return _status_block(jobs, job_id, viewer.available(req))
         except KeyError:
             return P("Experimento no encontrado", cls="error", id="status")
 

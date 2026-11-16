@@ -16,8 +16,12 @@ def generate_figure_eight(num_points=300, scale=1.5):
     return np.vstack((x, y)).T
 
 
-def build_track(num_points=400, scale=1.3, reverse=False, mirror_y=False, start_at_max_x=False):
-    """Figure-eight course (kept for compatibility; see ``tracks.build_track`` for every shape)."""
+def build_track(num_points=400, scale=1.3, reverse=False, mirror_y=False, start_at_max_x=False, **kwargs):
+    """Kept for compatibility: same as ``tracks.build_track`` (figure-eight unless ``shape`` is given).
+
+    Accepts every key of a configuration's ``track`` block, so ``build_track(**cfg["track"])``
+    works with any course.
+    """
     from src.components.course.tracks import build_track as _build
-    return _build("figure_eight", num_points=num_points, scale=scale, reverse=reverse,
-                  mirror_y=mirror_y, start_at_max_x=start_at_max_x)
+    return _build(num_points=num_points, scale=scale, reverse=reverse, mirror_y=mirror_y,
+                  start_at_max_x=start_at_max_x, **kwargs)

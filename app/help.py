@@ -40,6 +40,12 @@ GENERAL = [
      "carrito parecido. Solo influye en el gemelo digital; en el escenario ideal no hay azar.",
      "Para saber si un resultado es confiable, repita el experimento con varias semillas "
      "(por ejemplo 1, 2 y 3) y compare."),
+    ("Video",
+     "Graba la simulación en MuJoCo en tiempo real: la vista 3D del carrito y el camino visto desde "
+     "arriba. El video aparece en la página de resultados y se puede descargar. Grabar hace que la "
+     "simulación tarde más, por eso solo se permite hasta 60 s simulados.",
+     "Si la plataforma corre en su propio computador, el botón «Abrir en el visor de MuJoCo» de la "
+     "página de resultados abre además la ventana 3D interactiva, donde se puede mover la cámara."),
     ("Etiqueta",
      "Texto libre para reconocer el experimento en el historial, por ejemplo \"Qi = 80\".",
      "Escriba en la etiqueta qué cambió respecto al experimento anterior."),
@@ -301,6 +307,10 @@ TOOLS = [
     ("Descargas", "timeseries.csv (todos los datos del recorrido, cada 2 ms), summary.json (el "
                   "resumen de resultados) y config.yaml (la configuración exacta, para repetir el "
                   "experimento con run.py)."),
+    ("Video y visor de MuJoCo", "En la página de resultados: el video del recorrido (si se marcó «Grabar "
+                                "video») y, cuando la plataforma corre en el mismo computador, el botón "
+                                "«Abrir en el visor de MuJoCo», que repite el experimento en la ventana 3D "
+                                "interactiva (girar con el ratón, acercar con la rueda)."),
     ("API", "Página /docs para usar la plataforma desde otros programas (Python, PowerShell). Se "
             "explica en el manual de la API."),
 ]

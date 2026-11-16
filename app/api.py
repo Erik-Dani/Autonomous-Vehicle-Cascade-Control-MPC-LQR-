@@ -7,12 +7,15 @@ JSON API (FastAPI) under ``/api``. Interactive documentation at ``/docs``.
     GET    /api/experiments                    list of experiments
     GET    /api/experiments/{id}               state, progress and summary
     GET    /api/experiments/{id}/files/{name}  timeseries.csv | summary.json | config.yaml | plot.svg
+                                               | recorrido.mp4 (only if requested with "video": true)
+    POST   /api/experiments/{id}/viewer        open the MuJoCo viewer (only from the same computer)
 """
 
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import FileResponse
 
 from app import settings
+from app import viewer
 from app.jobs import QueueFull
 from app.schemas import ExperimentRequest
 from src.api import CONTROLLERS, load_config
@@ -88,3 +91,20 @@ def get_file(job_id: str, name: str, request: Request):
     return FileResponse(path, media_type=settings.FILES[name],
                         filename=None if name == "plot.svg" else f"{job_id}_{name}")
 
+
+@router.post("/experiments/{job_id}/viewer")
+def open_viewer(job_id: str, request: Request):
+    """Replay the experiment in the interactive MuJoCo viewer, on the computer that runs the server.
+
+    Allowed only for requests from that same computer and when ``PLATFORM_VIEWER=1``.
+    """
+    if not viewer.available(request):
+        raise HTTPException(403, "the MuJoCo viewer can only be opened from the computer that runs the server")
+    try:
+        status = jobs(request).get(job_id)
+    except KeyError:
+        raise HTTPException(404, "experiment not found")
+    if status["state"] != "done":
+        raise HTTPException(409, "the experiment has not finished yet")
+    pid = viewer.open_viewer(jobs(request)._dir(job_id))
+    return {"opened": True, "pid": pid, "duration_s": status["time"]}

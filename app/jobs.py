@@ -76,8 +76,8 @@ class JobManager:
                               progress=0.0, controller=request.controller,
                               scenario=request.scenario, time=request.time,
                               seed=request.seed, label=request.label,
-                              shape=cfg["track"]["shape"])
-        self.pool.submit(run_experiment, job_dir, cfg)
+                              shape=cfg["track"]["shape"], video=request.video)
+        self.pool.submit(run_experiment, job_dir, cfg, request.video)
         return status
 
     def get(self, job_id):

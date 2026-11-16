@@ -8,6 +8,12 @@ Every value has a default, so nothing needs to be configured to run it locally.
     PLATFORM_MAX_QUEUE     queued + running experiments allowed   (20)
     PLATFORM_MAX_TIME      longest simulated time per run [s]     (120)
     PLATFORM_EXECUTOR      "process" (default) or "thread" (tests)
+    PLATFORM_MAX_VIDEO_TIME longest simulated time with video [s]  (60)
+    PLATFORM_VIEWER        "1" lets a browser on the same computer open the
+                           MuJoCo viewer; "0" disables it (online servers)  (1)
+
+Videos need off-screen OpenGL: on Windows/macOS it works as is; on a Linux
+server without a screen set MUJOCO_GL=osmesa (or egl), as the Dockerfile does.
 """
 
 import os
@@ -21,6 +27,9 @@ WORKERS = int(os.environ.get("PLATFORM_WORKERS", "1"))
 MAX_QUEUE = int(os.environ.get("PLATFORM_MAX_QUEUE", "20"))
 MAX_TIME = float(os.environ.get("PLATFORM_MAX_TIME", "120"))
 EXECUTOR = os.environ.get("PLATFORM_EXECUTOR", "process")
+MAX_VIDEO_TIME = float(os.environ.get("PLATFORM_MAX_VIDEO_TIME", "60"))
+VIEWER = os.environ.get("PLATFORM_VIEWER", "1") == "1"
+VIDEO = "recorrido.mp4"           # name of the video file of an experiment
 
 # configuration file used for each (controller, scenario)
 SCENARIOS = {
@@ -34,4 +43,5 @@ FILES = {
     "summary.json": "application/json",
     "config.yaml": "text/yaml",
     "plot.svg": "image/svg+xml",
+    VIDEO: "video/mp4",
 }

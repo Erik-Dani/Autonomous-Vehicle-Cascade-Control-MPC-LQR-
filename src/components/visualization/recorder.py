@@ -1,5 +1,7 @@
 """
-Off-screen GIF recorder: MuJoCo chase camera (left) + top-down map (right).
+Off-screen recorder: MuJoCo chase camera (left) + top-down map (right),
+saved as an animated GIF or, if the file name ends in ``.mp4``, as an H.264
+video (needs ``imageio`` and ``imageio-ffmpeg``; much smaller than a GIF).
 
 Requires an OpenGL backend for off-screen rendering. On a headless Linux
 machine use ``MUJOCO_GL=osmesa`` (or ``egl``); on Windows/macOS the default
@@ -106,11 +108,23 @@ class GifRecorder:
         self.frames.append(np.concatenate([left[:h], right[:h]], axis=1))
 
     def save(self, filename):
-        from PIL import Image
-
         if not self.frames:
             print("[GifRecorder] no frames recorded")
             return
+        if filename.lower().endswith(".mp4"):
+            import imageio.v2 as imageio
+
+            with imageio.get_writer(filename, fps=self.fps, codec="libx264", pixelformat="yuv420p",
+                                    macro_block_size=2, quality=7,
+                                    ffmpeg_params=["-movflags", "+faststart"]) as writer:
+                for frame in self.frames:
+                    writer.append_data(frame)
+            plt.close(self.fig)
+            self.renderer.close()
+            print(f"[GifRecorder] saved {len(self.frames)} frames -> {filename}")
+            return
+        from PIL import Image
+
         imgs = [Image.fromarray(f).quantize(colors=128, method=Image.Quantize.MEDIANCUT,
                                             dither=Image.Dither.NONE) for f in self.frames]
         imgs[0].save(filename, save_all=True, append_images=imgs[1:], loop=0,

@@ -6,10 +6,17 @@ FROM python:3.12-slim
 
 ENV PYTHONUNBUFFERED=1 \
     MPLBACKEND=Agg \
+    MUJOCO_GL=osmesa \
+    PYOPENGL_PLATFORM=osmesa \
+    PLATFORM_VIEWER=0 \
     HOST=0.0.0.0 \
     PORT=8000 \
     PLATFORM_RESULTS_DIR=/data \
     PLATFORM_WORKERS=1
+
+# off-screen OpenGL (software) for the videos of the experiments
+RUN apt-get update && apt-get install -y --no-install-recommends libosmesa6 libgl1 \
+    && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /srv
 COPY requirements-web.txt .

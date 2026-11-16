@@ -125,3 +125,12 @@ def test_figure_eight_unchanged():
     assert np.array_equal(build_track(num_points=900, scale=1.3, reverse=True, start_at_max_x=True),
                           legacy(num_points=900, scale=1.3, reverse=True, start_at_max_x=True))
     assert np.array_equal(build_track(num_points=400, scale=1.4), generate_figure_eight(400, 1.4))
+
+
+def test_legacy_build_track_accepts_a_config_track_block():
+    """Notebooks call ``figure_eight.build_track(**cfg["track"])`` with every key of the block."""
+    from src.api import load_config
+    from src.components.course.figure_eight import build_track as legacy
+    for name in ("cascade", "lqr", "mpc", "cascade_circle", "cascade_wavy_oval"):
+        track = load_config(f"configs/{name}.yaml")["track"]
+        assert np.array_equal(legacy(**track), build_track(**track))

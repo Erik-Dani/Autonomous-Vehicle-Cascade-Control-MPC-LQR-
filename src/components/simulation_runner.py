@@ -139,11 +139,13 @@ class SimulationRunner:
 
     # ------------------------------------------------------------------
     def run(self, sim_time=None, headless=False, gif=None, plot=True, verbose=True,
-            figure_path=None, progress=None):
+            figure_path=None, progress=None, video_speedup=2.0):
         """Run the simulation and return a results dict.
 
         ``progress``: optional function called with the completed fraction (0-1)
         about every 1 % of a headless run (used by the web platform).
+        ``video_speedup``: simulated seconds per second of the recorded GIF/MP4
+        (2 = double speed, 1 = real time).
         """
         self.verbose = verbose
         self.laps = LapTracker(self.s_acc, self.length, verbose=verbose)
@@ -155,7 +157,8 @@ class SimulationRunner:
         self.recorder = None
         if gif:
             from src.components.visualization.recorder import GifRecorder
-            self.recorder = GifRecorder(self.model, self.path, self.title, self.track_rgba)
+            self.recorder = GifRecorder(self.model, self.path, self.title, self.track_rgba,
+                                        speedup=video_speedup)
 
         self._reset()
         if headless or gif:

@@ -11,7 +11,7 @@ default (number, list of the same length, bool, text).
 import math
 from typing import Any, Literal, Optional
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 from app import settings
 from src.api import load_config
@@ -28,6 +28,7 @@ class ExperimentRequest(BaseModel):
     params: dict[str, Any] = Field(default_factory=dict, description="controller parameter changes")
     uncertainty: dict[str, Any] = Field(default_factory=dict, description="digital-twin changes")
     label: Optional[str] = Field(None, max_length=80, description="free text to identify the run")
+    video: bool = Field(False, description="record a real-time MP4 video of the MuJoCo simulation")
 
     @field_validator("time")
     @classmethod
@@ -35,6 +36,12 @@ class ExperimentRequest(BaseModel):
         if v > settings.MAX_TIME:
             raise ValueError(f"time must be <= {settings.MAX_TIME:g} s")
         return v
+
+    @model_validator(mode="after")
+    def _video_limit(self):
+        if self.video and self.time > settings.MAX_VIDEO_TIME:
+            raise ValueError(f"with video, time must be <= {settings.MAX_VIDEO_TIME:g} s")
+        return self
 
     def base_file(self):
         return settings.SCENARIOS[self.scenario].format(controller=self.controller)
