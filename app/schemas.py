@@ -44,7 +44,7 @@ class ExperimentRequest(BaseModel):
         return self
 
     def base_file(self):
-        return settings.SCENARIOS[self.scenario].format(controller=self.controller)
+        return settings.config_file(self.controller, self.scenario)
 
     def build_config(self):
         """Complete configuration of the run; raises ValueError if an override is invalid."""

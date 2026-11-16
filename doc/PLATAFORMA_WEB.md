@@ -38,6 +38,10 @@ Script    ─► API (FastAPI, /api) ────┴─► validación ─► co
 | Interfaz | `app/ui.py` | Páginas en español; usa la misma cola que la API |
 | Ayuda | `app/help.py` | Textos de la página Ayuda y de las descripciones del formulario |
 | Rangos | `app/limits.py` | Valores permitidos de cada parámetro (mínimos comprobados y límites físicos) |
+
+El escenario *gemelo digital* parte de `configs/<controlador>_digital_twin.yaml`, salvo el LQR, que
+parte de `configs/lqr_digital_twin_tuned.yaml` (el ajuste con el que es estable con los sensores
+reales; ver `app/settings.py`).
 | Validación | `app/schemas.py` | Modelo de la petición y control de los parámetros |
 | Cola | `app/jobs.py` | Crea la carpeta del experimento y lo encola en un grupo de procesos |
 | Trabajador | `app/worker.py` | Ejecuta la simulación y escribe el estado y los resultados |

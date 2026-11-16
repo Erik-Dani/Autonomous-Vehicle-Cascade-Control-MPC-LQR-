@@ -15,7 +15,7 @@ jupyter lab notebooks/
 | [02_lqr](02_lqr.ipynb) | Ganancia de Riccati, estabilidad, simulación, sensibilidad del canal de velocidad al retardo | < 1 min |
 | [03_mpc](03_mpc.ipynb) | Dimensiones del NLP, horizonte predicho, simulación, penalización de variación, tiempo de cómputo | < 1 min |
 | [04_cascada](04_cascada.ipynb) | Tabla de ganancias del LQI, MPC de velocidad en forma cerrada, límite de adherencia, simulación | < 1 min |
-| [05_ruido_y_robustez](05_ruido_y_robustez.ipynb) | Gemelo digital: sensores, odometría, servo, planta, Monte Carlo de los tres controladores | 3 min |
+| [05_ruido_y_robustez](05_ruido_y_robustez.ipynb) | Gemelo digital: sensores, odometría, servo, planta, Monte Carlo de los tres controladores y ajuste del LQR | 4 min |
 | [06_comparacion](06_comparacion.ipynb) | Comparación nominal, resultados en archivos de texto, línea de comandos, nominal frente a gemelo | 1 min |
 
 GitHub Actions ejecuta todos los cuadernos en cada cambio (`pytest --nbmake notebooks/`), de

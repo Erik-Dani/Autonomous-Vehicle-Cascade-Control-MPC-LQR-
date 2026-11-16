@@ -50,8 +50,8 @@ def controllers():
     out = {}
     for c in CONTROLLERS:
         out[c] = {}
-        for scenario, pattern in settings.SCENARIOS.items():
-            cfg = load_config(pattern.format(controller=c))
+        for scenario in settings.SCENARIOS:
+            cfg = load_config(settings.config_file(c, scenario))
             out[c][scenario] = {k: cfg[k] for k in ("track", "params", "uncertainty")}
         out[c]["limits"] = {path: {"min": lo, "max": hi, "kind": kind}
                             for path, (lo, hi, kind) in {**limits.PARAMS[c], **limits.TWIN, **limits.TRACK}.items()}

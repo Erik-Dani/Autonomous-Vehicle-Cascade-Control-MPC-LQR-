@@ -123,9 +123,12 @@ involved: the speed loop saturates the torque (±0.08 N m) and the wheel carryin
 and the odometry accumulates position drift. With a maximum torque of 0.01 N m and a target speed of
 0.45 m/s ([`configs/lqr_digital_twin_tuned.yaml`](../configs/lqr_digital_twin_tuned.yaml)) the torque
 no longer saturates and the LQR completes 4 of 5 runs on the figure-eight (lap RMS 1.5 to 2.7 cm in
-the valid ones) and 3 of 3 on the circle, with 60 s and seeds 0 to 4. In the ideal scenario the same
+the valid ones) and 5 of 5 on the circle, with 60 s and seeds 0 to 4. In the ideal scenario the same
 setting gives 0.30 cm on the figure-eight (0.18 cm with the original values). The runs that still
-fail are due to odometry drift, which only an absolute position measurement can correct.
+fail are due to odometry drift, which only an absolute position measurement can correct. On the wavy
+oval the setting is not enough (1 of 4 valid runs); none of the tested variants of torque, speed and
+look-ahead solved it without degrading the figure-eight. The web platform uses this setting by
+default for the LQR in the digital twin.
 
 These results partly rely on estimated values; they point to what should be measured and addressed
 before moving to the real vehicle: the servo refresh rate (or a redesign of the lateral loop that

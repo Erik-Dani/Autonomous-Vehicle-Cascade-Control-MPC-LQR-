@@ -17,16 +17,28 @@ STATUS = "status.json"
 def write_status(job_dir, **fields):
     """Update ``status.json`` (atomic write: the reader never sees half a file)."""
     path = os.path.join(job_dir, STATUS)
-    try:
-        with open(path, encoding="utf-8") as f:
-            status = json.load(f)
-    except (OSError, ValueError):
-        status = {}
+    status = {}
+    for attempt in range(100):
+        try:
+            with open(path, encoding="utf-8") as f:
+                status = json.load(f)
+            break
+        except FileNotFoundError:
+            break
+        except (PermissionError, ValueError):   # being replaced right now (Windows): retry
+            time.sleep(0.02)
     status.update(fields)
     tmp = path + ".tmp"
     with open(tmp, "w", encoding="utf-8") as f:
         json.dump(status, f, indent=2)
-    os.replace(tmp, path)
+    for attempt in range(100):       # Windows refuses the swap while the server is reading the file
+        try:
+            os.replace(tmp, path)
+            break
+        except PermissionError:
+            if attempt == 99:
+                raise
+            time.sleep(0.02)
     return status
 
 

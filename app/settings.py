@@ -37,6 +37,14 @@ SCENARIOS = {
     "nominal": "configs/{controller}.yaml",
     "digital_twin": "configs/{controller}_digital_twin.yaml",
 }
+# exceptions: the pure LQR is only stable with the real sensors with its tuned
+# setting (max_torque 0.01, v_target 0.45; see doc/es/5_resultados.md)
+SCENARIO_FILES = {("lqr", "digital_twin"): "configs/lqr_digital_twin_tuned.yaml"}
+
+
+def config_file(controller, scenario):
+    """Base configuration file of (controller, scenario) on the platform."""
+    return SCENARIO_FILES.get((controller, scenario)) or SCENARIOS[scenario].format(controller=controller)
 
 # files of an experiment that can be downloaded
 FILES = {

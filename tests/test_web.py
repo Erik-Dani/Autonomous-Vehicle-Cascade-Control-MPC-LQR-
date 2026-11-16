@@ -264,16 +264,20 @@ def test_lqr_digital_twin_is_explained(client):
     fields = client.get("/form-fields", params={"controller": "lqr", "scenario": "digital_twin"}).text
     assert "se vuelve inestable en el gemelo digital" in fields
     assert "se vuelve inestable" not in client.get("/form-fields", params={"controller": "lqr"}).text
-    job_id = client.post("/api/experiments", json={"controller": "lqr", "scenario": "digital_twin",
-                                                   "time": 8, "seed": 0}).json()["id"]
+    job_id = client.post("/api/experiments", json={"controller": "lqr", "scenario": "digital_twin", "time": 8,
+                                                   "seed": 0, "params": {"max_torque": 0.08,
+                                                                         "v_target": 0.5}}).json()["id"]
     assert _wait(client, job_id)["state"] == "done"
     page = client.get(f"/experiments/{job_id}").text
     assert "En este experimento" in page and "cuaderno 05" in page
 
 
 def test_lqr_digital_twin_recommended_setting(client):
+    # the platform uses the tuned setting by default for the LQR in the digital twin
     fields = client.get("/form-fields", params={"controller": "lqr", "scenario": "digital_twin"}).text
-    assert "Aplicar el ajuste recomendado" in fields
+    assert "Ajuste aplicado" in fields and 'value="0.01"' in fields
+    cfg = client.get("/api/controllers").json()["lqr"]["digital_twin"]["params"]
+    assert cfg["max_torque"] == 0.01 and cfg["v_target"] == 0.45
     applied = client.get("/form-fields", params={"controller": "lqr", "scenario": "digital_twin",
                                                  "preset": "lqr_twin"}).text
     assert 'name="params.max_torque"' in applied and 'value="0.01"' in applied and 'value="0.45"' in applied

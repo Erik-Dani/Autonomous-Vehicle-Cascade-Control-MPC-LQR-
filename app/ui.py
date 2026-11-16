@@ -204,7 +204,7 @@ def _page(title, *content):
 def _fields(controller, scenario, shape="figure_eight", values=None):
     """Editable fields with the default values of (controller, scenario, course shape)."""
     values = values or {}
-    base = load_config(settings.SCENARIOS[scenario].format(controller=controller))
+    base = load_config(settings.config_file(controller, scenario))
 
     def inputs(spec, texts):
         out = []
@@ -230,10 +230,10 @@ def _fields(controller, scenario, shape="figure_eight", values=None):
 
     notice = []
     if controller == "lqr" and scenario == "digital_twin":
-        applied = all(_fmt(values.get(k)) == _fmt(v) for k, v in helptext.LQR_TWIN_PRESET.items())
+        applied = all(_fmt(values.get(k, _get(base, k))) == _fmt(v) for k, v in helptext.LQR_TWIN_PRESET.items())
         notice = [Div(Strong("Atención: "), helptext.LQR_TWIN, " ", helptext.LQR_TWIN_FIX, " ",
                       Span(Strong("Ajuste aplicado."), cls="state-done") if applied else
-                      A("Aplicar el ajuste recomendado",
+                      A("Volver al ajuste recomendado",
                         hx_get="/form-fields?preset=lqr_twin", hx_target="#fields", hx_swap="outerHTML",
                         hx_include="[name=controller],[name=scenario],[name=shape]", href="#"),
                       cls="notice")]
@@ -249,7 +249,7 @@ def _fields(controller, scenario, shape="figure_eight", values=None):
         parts.append(Fieldset(Legend(Strong("Gemelo digital"), help_link("gemelo")),
                               Div(*inputs(TWIN_FIELDS, helptext.TWIN), cls="fields")))
     parts.append(Small("Los valores mostrados son los de la configuración base ",
-                       Code(settings.SCENARIOS[scenario].format(controller=controller)),
+                       Code(settings.config_file(controller, scenario)),
                        ". Los demás parámetros (y cualquier otro por medio de la API) "
                        "conservan su valor por defecto. Pase el ratón sobre un parámetro para ver "
                        "qué hace."))
@@ -298,7 +298,7 @@ def _request_from_form(form):
     shape = form.get("shape", "figure_eight")
     if controller not in FIELDS or scenario not in settings.SCENARIOS or shape not in SHAPES:
         raise ValueError("controlador, escenario o pista no válidos")
-    base = load_config(settings.SCENARIOS[scenario].format(controller=controller))
+    base = load_config(settings.config_file(controller, scenario))
     over = {}
     if shape != base["track"]["shape"]:
         _set(over, "track.shape", shape)
@@ -315,7 +315,7 @@ def _request_from_form(form):
     except ValueError:
         raise ValueError("tiempo o semilla no válidos")
     labels = {path: label for path, label in specs}
-    cfg = load_config(settings.SCENARIOS[scenario].format(controller=controller),
+    cfg = load_config(settings.config_file(controller, scenario),
                       {"track": over.get("track", {}), "params": over.get("params", {}),
                        "uncertainty": over.get("uncertainty", {})})
     problems = []
@@ -485,8 +485,8 @@ def _track_svg(path, label):
 
 
 def _help_page(controller):
-    nominal = load_config(settings.SCENARIOS["nominal"].format(controller=controller))
-    twin = load_config(settings.SCENARIOS["digital_twin"].format(controller=controller))
+    nominal = load_config(settings.config_file(controller, "nominal"))
+    twin = load_config(settings.config_file(controller, "digital_twin"))
     summary_labels = {key: label for key, label, _ in SUMMARY}
     sections = [("empezar", "Cómo empezar"), ("opciones", "Opciones del experimento"), ("pista", "Pistas"),
                 ("parametros", "Parámetros del controlador"), ("gemelo", "Gemelo digital"),
