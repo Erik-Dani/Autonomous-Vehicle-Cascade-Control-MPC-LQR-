@@ -122,3 +122,32 @@ def test_form_error_is_shown(client):
     r = client.post("/experiments", data={"controller": "cascade", "scenario": "nominal",
                                            "time": "5", "seed": "0", "params.Qi": "abc"})
     assert r.status_code == 200 and "No se pudo lanzar" in r.text
+
+
+# ------------------------------------------------------------------ help
+def test_help_texts_cover_every_form_field():
+    from app import help as helptext
+    from app.ui import FIELDS, SUMMARY, TWIN_FIELDS
+    for controller, spec in FIELDS.items():
+        assert set(helptext.PARAMS[controller]) == {path for path, _ in spec}
+    assert set(helptext.TWIN) == {path for path, _ in TWIN_FIELDS}
+    assert {key for key, _ in helptext.RESULTS} == {key for key, _, _ in SUMMARY}
+    for text in [*helptext.TWIN.values(), *(t for c in helptext.PARAMS.values() for t in c.values())]:
+        assert text["what"] and text["up"] and text["down"]
+
+
+@pytest.mark.parametrize("controller", ["lqr", "mpc", "cascade"])
+def test_help_page(client, controller):
+    from app.ui import FIELDS, TWIN_FIELDS
+    page = client.get("/help", params={"controller": controller}).text
+    for path, label in FIELDS[controller] + TWIN_FIELDS:
+        assert path.split(".", 1)[1] in page
+    assert 'id="parametros"' in page and 'id="resultados"' in page and "Semilla" in page
+
+
+def test_help_links(client):
+    assert 'href="/help"' in client.get("/experiments").text          # menu on every page
+    assert client.get("/help", params={"controller": "pid"}).status_code == 200
+    twin = client.get("/form-fields", params={"controller": "mpc", "scenario": "digital_twin"}).text
+    assert "/help?controller=mpc#parametros" in twin and "/help?controller=mpc#gemelo" in twin
+    assert 'title="Cuántas veces por segundo' in twin                  # tooltip of a parameter

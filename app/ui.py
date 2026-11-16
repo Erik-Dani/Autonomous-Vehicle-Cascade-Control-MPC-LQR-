@@ -4,6 +4,7 @@ Web interface (FastHTML + HTMX), in Spanish.
     /                      form to launch an experiment (``?from=<id>`` copies a previous one)
     /experiments           history of experiments
     /experiments/{id}      progress and results of one experiment
+    /help                  help: what each option and parameter does (``?controller=lqr|mpc|cascade``)
 
 The pages use the same ``JobManager`` as the JSON API, so an experiment launched
 from a script appears here and vice versa.
@@ -13,13 +14,14 @@ import json
 import os
 from datetime import datetime
 
-from fasthtml.common import (A, Article, Button, Code, Details, Div, Fieldset, Footer, Form, H1, H3,
-                             Header, Img, Input, Label, Legend, Li, Main, Nav, Option, P, Pre,
+from fasthtml.common import (A, Article, Button, Code, Details, Div, Fieldset, Footer, Form, H1, H2,
+                             H3, H4, Header, Img, Input, Label, Legend, Li, Main, Nav, Ol, Option, P, Pre,
                              Progress, Select, Small, Span, Strong, Style, Summary, Table, Tbody, Td,
                              Th, Thead, Title, Tr, Ul, FastHTML, Link, Meta, Script)
 from starlette.staticfiles import StaticFiles
 from starlette.responses import RedirectResponse
 
+from app import help as helptext
 from app import settings
 from app.jobs import QueueFull
 from app.schemas import ExperimentRequest
@@ -93,11 +95,27 @@ CSS = """
 :root { --pico-font-size: 100%; }
 main.container { max-width: 1100px; }
 header nav { border-bottom: 1px solid var(--pico-muted-border-color); margin-bottom: 1.5rem; }
+header nav, header nav ul { flex-wrap: wrap; }
+@media (max-width: 600px) { header nav ul:last-child { margin-left: 0; } header nav li { padding: .35rem .5rem; } }
 .fields { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 0 1rem; }
 .fields label { font-size: .85rem; }
 .error { color: var(--pico-del-color); }
 .state-done { color: #1baf7a; } .state-error { color: #d03b3b; } .state-running, .state-queued { color: #eb6834; }
 .summary td:last-child { text-align: right; font-variant-numeric: tabular-nums; }
+legend .help-link, .help-link { font-size: .85rem; font-weight: normal; margin-left: .5rem; }
+.fields label[title] { cursor: help; }
+.help-toc { display: flex; flex-wrap: wrap; gap: .25rem 1.25rem; font-size: .9rem; margin-bottom: 2rem; }
+.help-section { margin-top: 2.5rem; scroll-margin-top: 1rem; }
+.help-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 1rem; }
+.help-grid article { margin: 0; padding: 1rem 1.1rem; }
+.help-grid h4 { margin-bottom: .3rem; font-size: 1rem; }
+.help-grid p { margin-bottom: .45rem; font-size: .92rem; }
+.help-meta { font-size: .8rem; color: var(--pico-muted-color); margin-bottom: .5rem; }
+.effect { display: grid; grid-template-columns: 1.4rem 1fr; font-size: .9rem; margin-bottom: .2rem; }
+.effect b { color: var(--pico-muted-color); }
+.tip { font-size: .85rem; border-left: 3px solid #1baf7a; padding-left: .6rem; margin-top: .5rem; }
+.selector { display: flex; flex-wrap: wrap; gap: .5rem; margin: .5rem 0 1.25rem; }
+.selector a { margin: 0; }
 figure img { width: 100%; background: #fff; border-radius: .4rem; }
 pre { max-height: 22rem; overflow: auto; font-size: .8rem; }
 """
@@ -156,6 +174,7 @@ def _page(title, *content):
             Main(Header(Nav(Ul(Li(Strong("Plataforma de experimentación MPC + LQR"))),
                             Ul(Li(A("Nuevo experimento", href="/")),
                                Li(A("Historial", href="/experiments")),
+                               Li(A("Ayuda", href="/help")),
                                Li(A("API", href="/docs"))))),
                  *content,
                  Footer(Small("Simulación en MuJoCo · ",
@@ -172,43 +191,58 @@ def _fields(controller, scenario, values=None):
     values = values or {}
     base = load_config(settings.SCENARIOS[scenario].format(controller=controller))
 
-    def inputs(spec):
+    def inputs(spec, texts):
         out = []
         for path, label in spec:
             ref = _get(base, path)
             out.append(Label(label, Input(name=path, value=_fmt(values.get(path, ref)),
                                           type="text" if isinstance(ref, list) else "number",
-                                          step="any", required=True)))
+                                          step="any", required=True),
+                             title=texts[path]["what"]))
         return out
 
-    parts = [Fieldset(Legend(Strong(f"Parámetros del controlador ({CONTROLLERS[controller]})")),
-                      Div(*inputs(FIELDS[controller]), cls="fields"))]
+    def help_link(anchor):
+        return A("¿Qué significa cada parámetro?", href=f"/help?controller={controller}#{anchor}",
+                 target="_blank", cls="help-link")
+
+    parts = [Fieldset(Legend(Strong(f"Parámetros del controlador ({CONTROLLERS[controller]})"),
+                             help_link("parametros")),
+                      Div(*inputs(FIELDS[controller], helptext.PARAMS[controller]), cls="fields"))]
     if scenario == "digital_twin":
-        parts.append(Fieldset(Legend(Strong("Gemelo digital")),
-                              Div(*inputs(TWIN_FIELDS), cls="fields")))
+        parts.append(Fieldset(Legend(Strong("Gemelo digital"), help_link("gemelo")),
+                              Div(*inputs(TWIN_FIELDS, helptext.TWIN), cls="fields")))
     parts.append(Small("Los valores mostrados son los de la configuración base ",
                        Code(settings.SCENARIOS[scenario].format(controller=controller)),
                        ". Los demás parámetros (y cualquier otro por medio de la API) "
-                       "conservan su valor por defecto."))
+                       "conservan su valor por defecto. Pase el ratón sobre un parámetro para ver "
+                       "qué hace."))
     return Div(*parts, id="fields")
 
 
 def _form(controller="cascade", scenario="nominal", time=60.0, seed=0, label="", values=None, error=None):
     swap = dict(hx_get="/form-fields", hx_target="#fields", hx_swap="outerHTML",
                 hx_include="[name=controller],[name=scenario]")
+    tip = {name: what for name, what, _ in helptext.GENERAL}
     return Form(
         P(error, cls="error") if error else None,
+        P(Small("¿Primera vez? La ", A("Ayuda", href="/help", target="_blank"),
+                " explica qué hace cada opción y cada parámetro.")),
         Grid(Label("Controlador", Select(*[Option(v, value=k, selected=k == controller)
-                                           for k, v in CONTROLLERS.items()], name="controller", **swap)),
+                                           for k, v in CONTROLLERS.items()], name="controller", **swap),
+                   title=tip["Controlador"]),
              Label("Escenario", Select(*[Option(v, value=k, selected=k == scenario)
-                                         for k, v in SCENARIOS.items()], name="scenario", **swap))),
+                                         for k, v in SCENARIOS.items()], name="scenario", **swap),
+                   title=tip["Escenario"])),
         Grid(Label(f"Tiempo simulado [s] (máx. {settings.MAX_TIME:g}; una vuelta tarda entre 12 y 31 s)",
                    Input(name="time", type="number", value=f"{time:g}", min="1",
-                         max=f"{settings.MAX_TIME:g}", step="any", required=True)),
+                         max=f"{settings.MAX_TIME:g}", step="any", required=True),
+                   title=tip["Tiempo simulado"]),
              Label("Semilla (solo influye en el gemelo digital)",
-                   Input(name="seed", type="number", value=str(seed), min="0", step="1", required=True)),
+                   Input(name="seed", type="number", value=str(seed), min="0", step="1", required=True),
+                   title=tip["Semilla"]),
              Label("Etiqueta (opcional)", Input(name="label", value=label or "", maxlength="80",
-                                                placeholder="p. ej. Qi = 80"))),
+                                                placeholder="p. ej. Qi = 80"),
+                   title=tip["Etiqueta"])),
         _fields(controller, scenario, values),
         Button("Lanzar experimento", type="submit"),
         method="post", action="/experiments")
@@ -278,11 +312,93 @@ def _status_block(jobs, job_id):
         Article(head, P(f"Duración de la simulación: {s.get('duration_s', 0):.1f} s de cómputo."),
                 Grid(Table(Tbody(*rows), cls="summary"),
                      Div(P(Strong("Descargas")), *[Div(a, style="margin-bottom:.5rem") for a in files],
-                         P(A("Repetir con otros parámetros", href=f"/?from={job_id}"))))),
+                         P(A("Repetir con otros parámetros", href=f"/?from={job_id}")),
+                         P(A("¿Cómo leer estos resultados?", href="/help#resultados", target="_blank"))))),
         Article(H3("Gráficas"), Img(src=f"/api/experiments/{job_id}/files/plot.svg",
                                     alt="Trayectoria, error lateral y velocidad")),
         Details(Summary("Configuración completa usada"), Pre(cfg_text)),
         id="status")
+
+
+# ------------------------------------------------------------------------------
+# help page
+# ------------------------------------------------------------------------------
+def _help_card(label, key, default, text):
+    return Article(
+        H4(label),
+        P(Code(key.split(".", 1)[1]), " · por defecto: ", Strong(_fmt(default)), cls="help-meta"),
+        P(text["what"]),
+        Div(Span("▲"), Span(Strong("Si se aumenta: "), text["up"]), cls="effect"),
+        Div(Span("▼"), Span(Strong("Si se disminuye: "), text["down"]), cls="effect"),
+        P(Strong("Consejo: "), text["tip"], cls="tip") if text.get("tip") else None)
+
+
+def _help_page(controller):
+    nominal = load_config(settings.SCENARIOS["nominal"].format(controller=controller))
+    twin = load_config(settings.SCENARIOS["digital_twin"].format(controller=controller))
+    summary_labels = {key: label for key, label, _ in SUMMARY}
+    sections = [("empezar", "Cómo empezar"), ("opciones", "Opciones del experimento"),
+                ("parametros", "Parámetros del controlador"), ("gemelo", "Gemelo digital"),
+                ("resultados", "Resultados"), ("herramientas", "Herramientas"), ("consejos", "Consejos")]
+    selector = Div(*[A(name, href=f"/help?controller={key}#parametros", role="button",
+                       cls=None if key == controller else "outline")
+                     for key, name in CONTROLLERS.items()], cls="selector")
+    return _page(
+        "Ayuda",
+        H1("Ayuda"),
+        P("Esta página explica qué hace cada opción del simulador y cada parámetro de los "
+          "controladores. Los parámetros cambian según el controlador elegido."),
+        Nav(*[A(title, href=f"#{key}") for key, title in sections], cls="help-toc"),
+
+        Div(H2("Cómo empezar"),
+            Ol(Li("En ", A("Nuevo experimento", href="/"), ", elija el controlador y el escenario."),
+               Li("Escriba el tiempo simulado (60 s permite ver al menos una vuelta) y, si quiere, "
+                  "cambie algún parámetro."),
+               Li("Pulse ", Strong("Lanzar experimento"), " y espere a que termine."),
+               Li("Revise los resultados y las gráficas; compare con otros experimentos en el ",
+                  A("Historial", href="/experiments"), ".")),
+            id="empezar", cls="help-section"),
+
+        Div(H2("Opciones del experimento"),
+            Div(*[Article(H4(name), P(what), P(Strong("Consejo: "), tip, cls="tip"))
+                  for name, what, tip in helptext.GENERAL], cls="help-grid"),
+            id="opciones", cls="help-section"),
+
+        Div(H2("Parámetros del controlador"),
+            P("Elija el controlador para ver sus parámetros:"),
+            selector,
+            P(f"Parámetros de ", Strong(CONTROLLERS[controller]),
+              " que se pueden cambiar en el formulario. Los efectos descritos son la tendencia "
+              "habitual; conviene cambiar un parámetro a la vez y comparar con el historial."),
+            Div(*[_help_card(label, path, _get(nominal, path), helptext.PARAMS[controller][path])
+                  for path, label in FIELDS[controller]], cls="help-grid"),
+            id="parametros", cls="help-section"),
+
+        Div(H2("Gemelo digital"),
+            P("Estos parámetros aparecen solo con el escenario ", Strong("Gemelo digital"),
+              ". Describen las imperfecciones del carrito real: sensores, servo, motor y diferencias "
+              "físicas. Poner un valor en 0 elimina esa fuente de error, lo que permite ver cuánto "
+              "influye cada una."),
+            Div(*[_help_card(label, path, _get(twin, path), helptext.TWIN[path])
+                  for path, label in TWIN_FIELDS], cls="help-grid"),
+            id="gemelo", cls="help-section"),
+
+        Div(H2("Resultados"),
+            P("El ", Strong("error lateral"), " es la distancia entre el carrito y el camino. El ",
+              Strong("RMS"), " resume ese error en un solo número, como un promedio: cuanto más "
+              "pequeño, mejor."),
+            Div(Table(Thead(Tr(Th("Resultado"), Th("Qué significa"))),
+                      Tbody(*[Tr(Td(summary_labels[key]), Td(text)) for key, text in helptext.RESULTS])),
+                cls="overflow-auto"),
+            id="resultados", cls="help-section"),
+
+        Div(H2("Herramientas"),
+            Div(Table(Tbody(*[Tr(Td(Strong(name)), Td(text)) for name, text in helptext.TOOLS])),
+                cls="overflow-auto"),
+            id="herramientas", cls="help-section"),
+
+        Div(H2("Consejos"), Ul(*[Li(t) for t in helptext.TIPS]), id="consejos", cls="help-section"),
+    )
 
 
 # ------------------------------------------------------------------------------
@@ -367,6 +483,10 @@ def create_ui(jobs):
         sub = (f"{CONTROLLERS.get(s['controller'])} · {SCENARIOS.get(s['scenario'])} · "
                f"{s['time']:g} s simulados · semilla {s['seed']} · {_when(s.get('created'))}")
         return _page(title, H1(title), P(sub), _status_block(jobs, job_id))
+
+    @app.get("/help")
+    def help_page(controller: str = "cascade"):
+        return _help_page(controller if controller in FIELDS else "cascade")
 
     @app.get("/experiments/{job_id}/status")
     def status(job_id: str):

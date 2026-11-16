@@ -51,7 +51,7 @@ SG90, ruido en los motores y variación de los parámetros físicos.
   parte, incluido un análisis de robustez con Monte Carlo.
 * **Plataforma web de experimentación** (FastHTML + FastAPI): formulario, cola de simulaciones,
   resultados descargables, historial y API JSON, lista para publicarse con Docker.
-* 65 pruebas con `pytest` y ejecución automática de los cuadernos, que GitHub Actions corre en
+* 70 pruebas con `pytest` y ejecución automática de los cuadernos, que GitHub Actions corre en
   cada push (Ubuntu y Windows).
 
 ## Requisitos

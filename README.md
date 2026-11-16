@@ -50,7 +50,7 @@ motor noise and variation of the physical parameters.
   part, including a Monte Carlo robustness study.
 * **Web experimentation platform** (FastHTML + FastAPI): form, simulation queue, downloadable
   results, history and JSON API, ready to deploy with Docker.
-* 65 `pytest` tests plus execution of every notebook, run on every push with GitHub Actions
+* 70 `pytest` tests plus execution of every notebook, run on every push with GitHub Actions
   (Ubuntu and Windows).
 
 ## Requirements

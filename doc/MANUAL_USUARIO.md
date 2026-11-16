@@ -192,6 +192,10 @@ mientras use la plataforma.
 gráficas y los botones para descargar los datos. El enlace **Historial** reúne todos los
 experimentos realizados.
 
+**¿Dudas sobre un parámetro?** El enlace **Ayuda** del menú superior explica qué hace cada opción
+y cada parámetro según el controlador elegido, y cómo leer los resultados. En el formulario, basta
+con pasar el ratón sobre un parámetro para ver una descripción corta.
+
 ![Resultado de un experimento en la plataforma web.](figures/plataforma_resultado.png)
 
 **5. Apagar la plataforma.** En la terminal, presione `Ctrl + C`.

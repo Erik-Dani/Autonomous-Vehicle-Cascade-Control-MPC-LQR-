@@ -36,6 +36,7 @@ Script    ─► API (FastAPI, /api) ────┴─► validación ─► co
 | Aplicación | `app/main.py` | Une la API y la interfaz en una sola aplicación ASGI |
 | API | `app/api.py` | Rutas JSON bajo `/api` |
 | Interfaz | `app/ui.py` | Páginas en español; usa la misma cola que la API |
+| Ayuda | `app/help.py` | Textos de la página Ayuda y de las descripciones del formulario |
 | Validación | `app/schemas.py` | Modelo de la petición y control de los parámetros |
 | Cola | `app/jobs.py` | Crea la carpeta del experimento y lo encola en un grupo de procesos |
 | Trabajador | `app/worker.py` | Ejecuta la simulación y escribe el estado y los resultados |
@@ -89,6 +90,9 @@ python -m app --host 0.0.0.0 --port 8000
 3. Al terminar aparecen la tabla de métricas, la figura, las descargas (CSV, JSON, YAML) y la
    configuración completa. *Repetir con otros parámetros* abre el formulario con los mismos valores.
 4. **Historial** (`/experiments`): todos los experimentos, del más reciente al más antiguo.
+5. **Ayuda** (`/help`): qué hace cada opción, cada parámetro (según el controlador elegido), el
+   gemelo digital y cada resultado. En el formulario, al pasar el ratón sobre un parámetro aparece
+   su descripción, y el enlace *¿Qué significa cada parámetro?* abre la ayuda del controlador elegido.
 
 | Formulario | Resultado |
 |---|---|

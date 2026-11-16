@@ -434,7 +434,7 @@ y el modelo de incertidumbre.
 
 | Comando | Qué verifica |
 |---|---|
-| `python -m pytest` | 65 pruebas unitarias y de integración |
+| `python -m pytest` | 70 pruebas unitarias y de integración |
 | `python -m pytest --nbmake notebooks/` | Que los seis cuadernos se ejecutan de principio a fin |
 
 Las pruebas verifican:
@@ -447,7 +447,7 @@ Las pruebas verifican:
 - que la calibración reproduce $\eta \approx 260.8$;
 - que los archivos de configuración son válidos y que los nominales reproducen exactamente los programas;
 - los modelos de sensores, actuadores y planta, y que el ruido se repite con la misma semilla;
-- la plataforma web: validación de peticiones, rutas de la API, ejecución completa de un experimento y páginas.
+- la plataforma web: validación de peticiones, rutas de la API, ejecución completa de un experimento, páginas y que la ayuda describe todos los parámetros del formulario.
 
 Agregue `-v` para ver cada prueba. GitHub Actions corre ambos comandos en cada cambio subido al
 repositorio, en Windows y Ubuntu; el resultado se ve en la pestaña **Actions** y en el indicador
