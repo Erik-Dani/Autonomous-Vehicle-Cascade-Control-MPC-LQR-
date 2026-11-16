@@ -54,7 +54,7 @@ SG90, ruido en los motores y variación de los parámetros físicos.
   parte, incluido un análisis de robustez con Monte Carlo.
 * **Plataforma web de experimentación** (FastHTML + FastAPI): formulario, cola de simulaciones,
   resultados descargables, historial y API JSON, lista para publicarse con Docker.
-* 144 pruebas con `pytest` y ejecución automática de los cuadernos, que GitHub Actions corre en
+* 148 pruebas con `pytest` y ejecución automática de los cuadernos, que GitHub Actions corre en
   cada push (Ubuntu y Windows).
 
 ## Requisitos
@@ -189,7 +189,7 @@ controlador; una corrida es válida si no diverge ni supera 30 cm de error later
 
 | Controlador | RMS nominal [cm] | RMS en el gemelo [cm] | Corridas válidas |
 |---|---|---|---|
-| LQR puro | 0.17 | – | 0/5 (canal de velocidad inestable con la medición del encoder) |
+| LQR puro | 0.17 | – | 0/5 (canal de velocidad inestable con la medición del encoder; 4/5 con el [ajuste](doc/es/5_resultados.md#gemelo-digital)) |
 | MPC puro | 2.06 | 2.87 ± 0.52 | 5/5 |
 | Cascada MPC + LQR | 1.29 | 8.9 ± 1.4 | 2/5 (deriva de la odometría y servo de 50 Hz) |
 

@@ -117,6 +117,16 @@ motor noise and plant variation). With 40 s and five seeds per controller:
   analog SG90 runs at 50 Hz. Together with the odometry drift, the car leaves the track in several seeds.
 * The pure MPC, which already runs at 20 Hz and penalises input variation, is the most robust.
 
+**Tuning the LQR for the digital twin.** Separating the sources of error shows that the LQR fails
+because of the estimator (with the exact state it completes every run) and that two effects are
+involved: the speed loop saturates the torque (±0.08 N m) and the wheel carrying the encoder slips;
+and the odometry accumulates position drift. With a maximum torque of 0.01 N m and a target speed of
+0.45 m/s ([`configs/lqr_digital_twin_tuned.yaml`](../configs/lqr_digital_twin_tuned.yaml)) the torque
+no longer saturates and the LQR completes 4 of 5 runs on the figure-eight (lap RMS 1.5 to 2.7 cm in
+the valid ones) and 3 of 3 on the circle, with 60 s and seeds 0 to 4. In the ideal scenario the same
+setting gives 0.30 cm on the figure-eight (0.18 cm with the original values). The runs that still
+fail are due to odometry drift, which only an absolute position measurement can correct.
+
 These results partly rely on estimated values; they point to what should be measured and addressed
 before moving to the real vehicle: the servo refresh rate (or a redesign of the lateral loop that
 accounts for that delay) and an absolute position correction.

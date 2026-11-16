@@ -269,3 +269,12 @@ def test_lqr_digital_twin_is_explained(client):
     assert _wait(client, job_id)["state"] == "done"
     page = client.get(f"/experiments/{job_id}").text
     assert "En este experimento" in page and "cuaderno 05" in page
+
+
+def test_lqr_digital_twin_recommended_setting(client):
+    fields = client.get("/form-fields", params={"controller": "lqr", "scenario": "digital_twin"}).text
+    assert "Aplicar el ajuste recomendado" in fields
+    applied = client.get("/form-fields", params={"controller": "lqr", "scenario": "digital_twin",
+                                                 "preset": "lqr_twin"}).text
+    assert 'name="params.max_torque"' in applied and 'value="0.01"' in applied and 'value="0.45"' in applied
+    assert "Ajuste aplicado" in applied

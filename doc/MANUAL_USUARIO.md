@@ -320,7 +320,7 @@ lista completa de parámetros y lo que hace cada uno está en
 | La página `http://127.0.0.1:8000` no abre | La plataforma no está encendida. Ejecute `python -m app` y deje esa terminal abierta. |
 | El video aparece como GIF y con un aviso sobre `imageio-ffmpeg` | Falta esa librería. Ejecute `python -m pip install -r requirements.txt` y vuelva a encender la plataforma para obtener videos MP4. |
 | "No se pudo grabar el video" en los resultados | El computador no permitió dibujar la escena 3D (por ejemplo, sin tarjeta gráfica o por un controlador desactualizado). El experimento se hizo igual; use el botón del visor o actualice el controlador de video. |
-| El LQR se sale del camino en el gemelo digital | Es un resultado conocido del proyecto: con la velocidad medida por el encoder, el LQR puro se vuelve inestable. En el escenario ideal funciona; el MPC y la cascada sí funcionan en el gemelo digital. |
+| El LQR se sale del camino en el gemelo digital | Con sus valores originales, el LQR puro se vuelve inestable con los sensores reales. Use el enlace *Aplicar el ajuste recomendado* del formulario (torque máximo 0.01 N·m y velocidad 0.45 m/s), o `python run.py configs/lqr_digital_twin_tuned.yaml`. |
 
 Si el problema continúa, abra un *issue* en la pestaña **Issues** del repositorio con el comando que
 ejecutó y el mensaje de error completo.

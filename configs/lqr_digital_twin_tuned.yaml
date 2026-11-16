@@ -1,0 +1,58 @@
+# =====================================================================
+# LQR puro - gemelo digital con el AJUSTE para sensores reales
+# Igual que lqr_digital_twin.yaml, con dos cambios en el controlador:
+#   max_torque 0.08 -> 0.01 N m   evita que el torque salte de un límite al
+#                                 otro y que la rueda patine (el encoder mide
+#                                 la rueda, no el chasis)
+#   v_target   0.5  -> 0.45 m/s
+# Con lqr_digital_twin.yaml el LQR completa 0 de 5 corridas en el ocho; con
+# este ajuste, 4 de 5 (60 s, semillas 0-4). La que falla se debe a la deriva
+# de la odometría (sin corrección absoluta de posición), que afecta a todos
+# los controladores.
+# Uso:  python run.py configs/lqr_digital_twin_tuned.yaml --headless
+# =====================================================================
+controller: lqr
+
+params:
+  max_torque: 0.01             # torque máximo [N m] (antes 0.08)
+  v_target: 0.45               # velocidad objetivo [m/s] (antes 0.5)
+
+sim:
+  time: 60.0
+  seed: 0                      # cambie la semilla para otra realización del ruido
+
+uncertainty:
+  enabled: true
+
+  # --- estimación del estado: lo que "ve" el controlador ---
+  # ideal    -> estado verdadero (+ ruido gaussiano opcional del bloque 'ideal')
+  # odometry -> navegación a estima con los sensores reales del vehículo:
+  #             rumbo integrando el giroscopio y distancia con el encoder AS5600
+  estimator: odometry
+
+  encoder:                     # AS5600 en la rueda trasera izquierda
+    bits: 12                   # resolución: 4096 cuentas por vuelta (hoja de datos)
+    speed_window: 5            # pasos usados para derivar la velocidad (10 ms)
+
+  gyro:                        # giroscopio de la IMU (eje z)
+    noise_density_dps: 0.005   # densidad espectral de ruido [grados/s/raiz(Hz)] (MPU-6050)
+    bandwidth_hz: 100.0        # ancho de banda del filtro digital -> 0.05 grados/s RMS
+    bias_std_dps: 0.05         # sesgo residual tras calibración estática [grados/s] (estimado)
+
+  # --- actuadores ---
+  servo:                       # servomotor de dirección tipo SG90
+    enabled: true
+    update_rate_hz: 50.0       # la señal PWM se actualiza cada 20 ms
+    deadband_deg: 1.0          # banda muerta (~10 us de pulso) (estimado)
+    max_speed_dps: 600.0       # velocidad nominal: 0.1 s / 60 grados (hoja de datos)
+  motor:
+    noise_rel: 0.02            # ruido multiplicativo del torque (2 %, estimado)
+    delay_steps: 0
+
+  # --- planta (se sortea una vez por corrida) ---
+  plant:
+    mass_std: 0.05             # variación relativa de la masa del chasis
+    friction_std: 0.10         # variación relativa de la fricción de las llantas
+    motor_gain_std: 0.05       # variación relativa de la ganancia del motor (eta efectivo)
+    lateral_force_std: 0.01    # fuerza lateral aleatoria [N] (ráfagas, pendiente, cable)
+    force_tau: 1.0             # constante de tiempo de esa fuerza [s]

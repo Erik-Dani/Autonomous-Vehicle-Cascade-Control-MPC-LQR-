@@ -306,6 +306,7 @@ por defecto, útil como plantilla.
 | `lqr_digital_twin.yaml`, `mpc_digital_twin.yaml`, `cascade_digital_twin.yaml` | Gemelo completo: odometría, servo SG90, motor, planta y perturbación |
 | `cascade_sensors.yaml` | Cascada con odometría y actuadores ideales |
 | `cascade_circle.yaml`, `cascade_wavy_oval.yaml` | Cascada en la circunferencia y en el óvalo con ondas |
+| `lqr_digital_twin_tuned.yaml` | LQR puro en el gemelo digital con el ajuste que lo estabiliza (torque máximo 0.01 N·m, velocidad 0.45 m/s) |
 
 ### 6.5 Parámetros principales y su efecto
 
@@ -485,7 +486,7 @@ y el modelo de incertidumbre.
 
 | Comando | Qué verifica |
 |---|---|
-| `python -m pytest` | 144 pruebas unitarias y de integración (unos 2 minutos) |
+| `python -m pytest` | 148 pruebas unitarias y de integración (unos 2 minutos) |
 | `python -m pytest --nbmake notebooks/` | Que los seis cuadernos se ejecutan de principio a fin |
 
 Las pruebas verifican:

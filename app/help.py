@@ -316,12 +316,16 @@ TOOLS = [
             "explica en el manual de la API."),
 ]
 
-LQR_TWIN = ("El LQR puro, tal como se sintonizó, se vuelve inestable en el gemelo digital. Allí la velocidad "
-            "que ve el controlador viene del encoder AS5600 de la rueda trasera, con un retardo de unos 10 ms, "
-            "y su lazo de velocidad no lo tolera: el torque salta de un límite al otro (±0.08 N·m), la rueda "
-            "patina, la velocidad medida deja de ser confiable y el carrito pierde el control. Es un resultado "
-            "del proyecto (cuaderno 05: 0 de 5 corridas válidas), no una falla de la plataforma. El MPC y la "
-            "cascada sí completan el recorrido en el gemelo digital.")
+LQR_TWIN = ("El LQR puro, con sus valores originales, se vuelve inestable en el gemelo digital. Allí la "
+            "velocidad que ve el controlador viene del encoder AS5600 de la rueda trasera, con un retardo de unos "
+            "10 ms, y su lazo de velocidad no lo tolera: el torque salta de un límite al otro (±0.08 N·m), la "
+            "rueda patina, la velocidad medida deja de ser confiable y el carrito pierde el control (cuaderno 05: "
+            "0 de 5 corridas válidas). Es un resultado del proyecto, no una falla de la plataforma.")
+LQR_TWIN_FIX = ("Ajuste recomendado: torque máximo 0.01 N·m y velocidad objetivo 0.45 m/s. Así el torque ya no "
+                "satura, la rueda no patina y el LQR completa 4 de 5 corridas en el ocho y 3 de 3 en la "
+                "circunferencia (60 s). Las que fallan se deben a la deriva de la odometría, que afecta a todos "
+                "los controladores.")
+LQR_TWIN_PRESET = {"params.max_torque": 0.01, "params.v_target": 0.45}
 
 TIPS = [
     "Cambie un solo parámetro a la vez y anote el cambio en la etiqueta.",
@@ -330,6 +334,7 @@ TIPS = [
     "Use \"Repetir con otros parámetros\" para partir siempre del mismo experimento base.",
     "Si el carrito se sale del camino o la simulación se vuelve inestable, vuelva a un valor "
     "cercano al original: la plataforma lo registra como resultado, no como falla.",
-    "El LQR puro no funciona en el gemelo digital (se vuelve inestable); para estudiarlo, use el "
-    "escenario ideal o compare cómo fallan las distintas semillas.",
+    "Con sus valores originales, el LQR puro se vuelve inestable en el gemelo digital; con el ajuste "
+    "recomendado (torque máximo 0.01 N·m y velocidad objetivo 0.45 m/s) sí completa el recorrido "
+    "en la mayoría de las semillas.",
 ]

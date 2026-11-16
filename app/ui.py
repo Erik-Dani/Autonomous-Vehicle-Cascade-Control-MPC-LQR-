@@ -228,8 +228,15 @@ def _fields(controller, scenario, shape="figure_eight", values=None):
         return A("¿Qué significa cada parámetro?", href=f"/help?controller={controller}#{anchor}",
                  target="_blank", cls="help-link")
 
-    notice = ([Div(Strong("Atención: "), helptext.LQR_TWIN, cls="notice")]
-              if controller == "lqr" and scenario == "digital_twin" else [])
+    notice = []
+    if controller == "lqr" and scenario == "digital_twin":
+        applied = all(_fmt(values.get(k)) == _fmt(v) for k, v in helptext.LQR_TWIN_PRESET.items())
+        notice = [Div(Strong("Atención: "), helptext.LQR_TWIN, " ", helptext.LQR_TWIN_FIX, " ",
+                      Span(Strong("Ajuste aplicado."), cls="state-done") if applied else
+                      A("Aplicar el ajuste recomendado",
+                        hx_get="/form-fields?preset=lqr_twin", hx_target="#fields", hx_swap="outerHTML",
+                        hx_include="[name=controller],[name=scenario],[name=shape]", href="#"),
+                      cls="notice")]
     parts = [*notice,
              Fieldset(Legend(Strong(f"Pista: {SHAPES[shape]}"),
                              A("¿Qué pista elegir?", href=f"/help?controller={controller}#pista",
@@ -375,7 +382,8 @@ def _status_block(jobs, job_id, local=False):
         what = ("la simulación se volvió inestable a los {:.1f} s".format(summary["unstable_at_s"])
                 if summary.get("unstable_at_s") is not None
                 else "el carrito se salió del camino a los {:.1f} s".format(summary["lost_track_at_s"]))
-        why = (helptext.LQR_TWIN if s.get("controller") == "lqr" and s.get("scenario") == "digital_twin"
+        why = (helptext.LQR_TWIN + " " + helptext.LQR_TWIN_FIX
+               if s.get("controller") == "lqr" and s.get("scenario") == "digital_twin"
                else "Los parámetros elegidos no permiten seguir el camino; pruebe valores más cercanos a los "
                     "originales o una pista más suave. Es un resultado del experimento, no una falla.")
         warn = Div(Strong(f"En este experimento {what}. "), why, cls="notice")
@@ -600,10 +608,12 @@ def create_ui(jobs):
                      _form())
 
     @app.get("/form-fields")
-    def form_fields(controller: str = "cascade", scenario: str = "nominal", shape: str = "figure_eight"):
+    def form_fields(controller: str = "cascade", scenario: str = "nominal", shape: str = "figure_eight",
+                    preset: str = ""):
         if controller not in FIELDS or scenario not in settings.SCENARIOS:
             controller, scenario = "cascade", "nominal"
-        return _fields(controller, scenario, shape if shape in SHAPES else "figure_eight")
+        values = dict(helptext.LQR_TWIN_PRESET) if preset == "lqr_twin" and controller == "lqr" else None
+        return _fields(controller, scenario, shape if shape in SHAPES else "figure_eight", values)
 
     @app.post("/experiments")
     async def launch(req):

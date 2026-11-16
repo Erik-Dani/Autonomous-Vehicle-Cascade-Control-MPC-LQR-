@@ -53,7 +53,7 @@ motor noise and variation of the physical parameters.
   part, including a Monte Carlo robustness study.
 * **Web experimentation platform** (FastHTML + FastAPI): form, simulation queue, downloadable
   results, history and JSON API, ready to deploy with Docker.
-* 144 `pytest` tests plus execution of every notebook, run on every push with GitHub Actions
+* 148 `pytest` tests plus execution of every notebook, run on every push with GitHub Actions
   (Ubuntu and Windows).
 
 ## Requirements
@@ -182,7 +182,7 @@ controller; a run is valid if it neither diverges nor exceeds 30 cm of lateral e
 
 | Controller | Nominal RMS [cm] | Digital-twin RMS [cm] | Valid runs |
 |---|---|---|---|
-| Pure LQR | 0.17 | – | 0/5 (speed channel unstable with the encoder speed measurement) |
+| Pure LQR | 0.17 | – | 0/5 (speed channel unstable with the encoder speed measurement; 4/5 with the [tuned setting](doc/5_results.md#digital-twin)) |
 | Pure MPC | 2.06 | 2.87 ± 0.52 | 5/5 |
 | Cascade MPC + LQR | 1.29 | 8.9 ± 1.4 | 2/5 (odometry drift and 50 Hz servo) |
 

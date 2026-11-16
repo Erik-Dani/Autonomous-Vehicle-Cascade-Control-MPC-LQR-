@@ -121,6 +121,17 @@ Con 40 s y cinco semillas por controlador:
   el vehículo se sale de la pista en varias semillas.
 * El MPC puro, que ya opera a 20 Hz y penaliza la variación de las entradas, es el más robusto.
 
+**Ajuste del LQR para el gemelo digital.** Al separar las fuentes de error se ve que el LQR falla por
+el estimador (con el estado exacto completa todas las corridas) y que intervienen dos efectos: el
+lazo de velocidad satura el torque (±0.08 N·m) y la rueda, donde está el encoder, patina; y la
+odometría acumula deriva de posición. Con un torque máximo de 0.01 N·m y una velocidad objetivo de
+0.45 m/s ([`configs/lqr_digital_twin_tuned.yaml`](../../configs/lqr_digital_twin_tuned.yaml)) el
+torque deja de saturar y el LQR completa 4 de 5 corridas en el ocho (RMS por vuelta de 1.5 a 2.7 cm
+en las válidas) y 3 de 3 en la circunferencia, con 60 s y semillas 0 a 4. En el escenario ideal, el
+mismo ajuste da 0.30 cm en el ocho (frente a 0.18 cm con los valores originales). Las corridas que
+todavía fallan se deben a la deriva de la odometría, que solo se corrige con una medición absoluta
+de la posición.
+
 Estos resultados dependen de valores en parte estimados y señalan qué conviene medir y atender
 antes de pasar al vehículo real: el refresco del servo (o un rediseño del lazo lateral que tenga
 en cuenta ese retardo) y una corrección absoluta de la posición.

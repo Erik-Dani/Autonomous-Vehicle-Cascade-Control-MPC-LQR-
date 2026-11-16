@@ -37,3 +37,10 @@ def test_cascade_completes_a_lap_on_other_courses(shape):
     from src.api import simulate, summarize
     s = summarize(simulate("configs/cascade.yaml", time=40, overrides={"track": {"shape": shape}}))
     assert s["laps"] >= 1 and s["lost_track_at_s"] is None and s["mean_lap_rms_cm"] < 3.0
+
+
+def test_tuned_lqr_follows_the_path_in_the_digital_twin():
+    """With max_torque 0.01 and v_target 0.45 the pure LQR works with the real sensors (seed 0)."""
+    from src.api import simulate, summarize
+    s = summarize(simulate("configs/lqr_digital_twin_tuned.yaml", time=40, seed=0))
+    assert s["lost_track_at_s"] is None and s["unstable_at_s"] is None and s["rms_cm"] < 5
