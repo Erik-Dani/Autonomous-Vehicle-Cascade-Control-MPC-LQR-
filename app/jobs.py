@@ -75,7 +75,8 @@ class JobManager:
         status = write_status(job_dir, id=job_id, state="queued", created=time.time(),
                               progress=0.0, controller=request.controller,
                               scenario=request.scenario, time=request.time,
-                              seed=request.seed, label=request.label)
+                              seed=request.seed, label=request.label,
+                              shape=cfg["track"]["shape"])
         self.pool.submit(run_experiment, job_dir, cfg)
         return status
 

@@ -20,7 +20,7 @@ import numpy as np
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "..")))
 
 from src.components.controllers.mpc_nonlinear import MPCController  # noqa: E402
-from src.components.course.figure_eight import build_track  # noqa: E402
+from src.components.course.tracks import build_track, check_track  # noqa: E402
 from src.components.course.path_tools import build_arclength, lookahead_index, speed_profile  # noqa: E402
 from src.components.filters import LowPassFilter, SlewRateLimiter  # noqa: E402
 from src.components.simulation_runner import SimulationRunner, standard_arguments  # noqa: E402
@@ -29,7 +29,8 @@ from src.components.vehicle.mujoco_car import STEER_LIMIT, WHEELBASE, model_time
 NAME, TITLE, TRACK_RGBA, TRACK_STRIDE = "MPC", "Pure MPC", (0.0, 0.6, 1.0, 0.7), 3
 
 # --- default parameters (overridable from a YAML config) ------------------------
-DEFAULT_TRACK = dict(num_points=400, scale=1.3, reverse=False, mirror_y=True, start_at_max_x=False)
+DEFAULT_TRACK = dict(shape="figure_eight", num_points=400, scale=1.3, reverse=False, mirror_y=True, start_at_max_x=False,
+                     radius=0.8, semi_axis_x=1.4, semi_axis_y=0.9, waves=8, amplitude=0.05)  # circle / wavy_oval
 DEFAULT_PARAMS = dict(
     eta=115.6,                # torque -> acceleration gain used by the MPC model
     u_min=-0.020,             # torque bounds [N*m] (more braking than traction authority)
@@ -118,6 +119,7 @@ def make_runner(params=None, track=None, uncertainty=None):
     params = {**DEFAULT_PARAMS, **(params or {})}
     params["weights"] = {**DEFAULT_PARAMS["weights"], **params.get("weights", {})}
     path = build_track(**{**DEFAULT_TRACK, **(track or {})})
+    check_track(path)
     agent = MPCAgent(path, model_timestep(), params)
     return SimulationRunner(agent, path, name=NAME, title=TITLE, track_rgba=TRACK_RGBA,
                             track_stride=TRACK_STRIDE, uncertainty=uncertainty)

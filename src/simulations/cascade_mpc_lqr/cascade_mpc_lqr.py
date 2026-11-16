@@ -22,7 +22,7 @@ sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".
 
 from src.components.controllers.lqi_steering import LQISteeringController  # noqa: E402
 from src.components.controllers.mpc_speed import SpeedMPC  # noqa: E402
-from src.components.course.figure_eight import build_track  # noqa: E402
+from src.components.course.tracks import build_track, check_track  # noqa: E402
 from src.components.course.path_tools import build_arclength, lookahead_index, speed_profile  # noqa: E402
 from src.components.simulation_runner import SimulationRunner, standard_arguments  # noqa: E402
 from src.components.vehicle.mujoco_car import WHEELBASE, model_timestep  # noqa: E402
@@ -30,7 +30,8 @@ from src.components.vehicle.mujoco_car import WHEELBASE, model_timestep  # noqa:
 NAME, TITLE, TRACK_RGBA, TRACK_STRIDE = "MPC+LQR", "Cascade MPC + LQR", (0.2, 0.8, 0.2, 0.6), 4
 
 # --- default parameters (overridable from a YAML config) ------------------------
-DEFAULT_TRACK = dict(num_points=900, scale=1.3, reverse=True, mirror_y=False, start_at_max_x=True)
+DEFAULT_TRACK = dict(shape="figure_eight", num_points=900, scale=1.3, reverse=True, mirror_y=False, start_at_max_x=True,
+                     radius=0.8, semi_axis_x=1.4, semi_axis_y=0.9, waves=8, amplitude=0.05)  # circle / wavy_oval
 DEFAULT_PARAMS = dict(
     # outer loop: speed MPC
     eta=260.8,                # torque -> acceleration, calibrated in 0.05-0.6 m/s
@@ -107,6 +108,7 @@ def make_runner(params=None, track=None, uncertainty=None):
     """Build the simulation. ``params``/``track`` override the defaults above."""
     params = {**DEFAULT_PARAMS, **(params or {})}
     path = build_track(**{**DEFAULT_TRACK, **(track or {})})
+    check_track(path)
     agent = CascadeAgent(path, model_timestep(), params)
     return SimulationRunner(agent, path, name=NAME, title=TITLE, track_rgba=TRACK_RGBA,
                             track_stride=TRACK_STRIDE, uncertainty=uncertainty)

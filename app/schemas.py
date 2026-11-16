@@ -15,6 +15,7 @@ from pydantic import BaseModel, Field, field_validator
 
 from app import settings
 from src.api import load_config
+from src.components.course.tracks import SHAPES, build_track, check_track
 
 
 class ExperimentRequest(BaseModel):
@@ -22,6 +23,8 @@ class ExperimentRequest(BaseModel):
     scenario: Literal["nominal", "digital_twin"] = "nominal"
     time: float = Field(30.0, gt=0, description="simulated time [s]")
     seed: int = Field(0, ge=0, le=2**31 - 1)
+    track: dict[str, Any] = Field(default_factory=dict,
+                                  description="course changes, e.g. {\"shape\": \"circle\", \"radius\": 0.8}")
     params: dict[str, Any] = Field(default_factory=dict, description="controller parameter changes")
     uncertainty: dict[str, Any] = Field(default_factory=dict, description="digital-twin changes")
     label: Optional[str] = Field(None, max_length=80, description="free text to identify the run")
@@ -40,9 +43,14 @@ class ExperimentRequest(BaseModel):
         """Complete configuration of the run; raises ValueError if an override is invalid."""
         base = load_config(self.base_file())
         over = {"sim": {"time": self.time, "seed": self.seed},
+                "track": check_overrides(base["track"], self.track, "track"),
                 "params": check_overrides(base["params"], self.params, "params"),
                 "uncertainty": check_overrides(base["uncertainty"], self.uncertainty, "uncertainty")}
-        return load_config(self.base_file(), over)
+        cfg = load_config(self.base_file(), over)
+        if cfg["track"]["shape"] not in SHAPES:
+            raise ValueError(f"track.shape must be one of {list(SHAPES)}")
+        check_track(build_track(**cfg["track"]))       # rejects curves tighter than the car can turn
+        return cfg
 
 
 def _is_number(x):

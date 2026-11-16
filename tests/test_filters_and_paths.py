@@ -94,3 +94,34 @@ def test_lap_tracker_counts_laps_and_worst():
     assert len(lt.lap_rms) == 3
     assert lt.worst_lap == 3
     assert lt.worst_rms == pytest.approx(0.03, rel=0.05)
+
+
+# ------------------------------------------------------------------ courses
+from src.components.course.tracks import SHAPES, build_track, check_track, min_turn_radius  # noqa: E402
+
+
+@pytest.mark.parametrize("shape", SHAPES)
+def test_courses_are_closed_and_feasible(shape):
+    path = build_track(shape=shape, num_points=900)
+    gaps = np.linalg.norm(np.diff(np.vstack([path, path[:1]]), axis=0), axis=1)
+    assert gaps.max() < 3 * np.median(gaps)          # no jump where the loop closes
+    assert check_track(path) >= 0.25                  # default courses are well above the car's limit
+
+
+def test_course_geometry():
+    circle = build_track(shape="circle", num_points=400, radius=0.6)
+    assert np.allclose(np.hypot(circle[:, 0], circle[:, 1]), 0.6)
+    assert min_turn_radius(circle) == pytest.approx(0.6, rel=1e-3)
+    flat = build_track(shape="wavy_oval", num_points=2000, waves=0, amplitude=0.0)
+    assert np.allclose((flat[:, 0] / 1.4) ** 2 + (flat[:, 1] / 0.9) ** 2, 1.0, atol=1e-3)
+    with pytest.raises(ValueError):
+        check_track(build_track(shape="circle", radius=0.1))
+    with pytest.raises(ValueError):
+        build_track(shape="square")
+
+
+def test_figure_eight_unchanged():
+    from src.components.course.figure_eight import build_track as legacy, generate_figure_eight
+    assert np.array_equal(build_track(num_points=900, scale=1.3, reverse=True, start_at_max_x=True),
+                          legacy(num_points=900, scale=1.3, reverse=True, start_at_max_x=True))
+    assert np.array_equal(build_track(num_points=400, scale=1.4), generate_figure_eight(400, 1.4))

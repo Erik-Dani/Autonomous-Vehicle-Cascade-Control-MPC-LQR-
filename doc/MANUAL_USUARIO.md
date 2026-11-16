@@ -182,8 +182,9 @@ mientras use la plataforma.
 
 **3. Lanzar un experimento:**
 
-1. Elija el **controlador** y el **escenario**: *Ideal* (sin ruido) o *Gemelo digital* (con los
-   sensores y el ruido del carrito real).
+1. Elija el **controlador**, el **escenario**, *Ideal* (sin ruido) o *Gemelo digital* (con los
+   sensores y el ruido del carrito real), y la **pista**: el *Ocho*, una *Circunferencia* o un
+   *Óvalo con ondas* en zigzag.
 2. Escriba el **tiempo simulado** (por ejemplo, 60 s para ver al menos una vuelta).
 3. Si quiere, cambie algún parámetro y escriba una **etiqueta** para reconocer el experimento.
 4. Pulse **Lanzar experimento**.
@@ -325,6 +326,7 @@ ejecutó y el mensaje de error completo.
 | Ver la cascada | `python src/simulations/cascade_mpc_lqr/cascade_mpc_lqr.py` |
 | Simular un archivo de configuración | `python run.py configs/cascade.yaml` |
 | Ver el gemelo digital | `python run.py configs/cascade_digital_twin.yaml` |
+| Ver la cascada en otra pista | `python run.py configs/cascade_circle.yaml` o `configs/cascade_wavy_oval.yaml` |
 | Comparar los tres controladores | `python src/simulations/compare_controllers.py --time 120` |
 | Encender la plataforma web | `python -m app` y abrir <http://127.0.0.1:8000> |
 | Actualizar el proyecto (con Git) | `git pull` |

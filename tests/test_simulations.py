@@ -30,3 +30,10 @@ def test_eta_calibration_reproduces_documented_value():
     assert 255.0 < r["eta"] < 267.0                 # doc: eta ~= 260.8
     assert r["eta_std"] / r["eta"] < 0.01           # dispersion well below 1 %
     assert abs(r["coast_change"]) < 0.01            # no drag term needed
+
+
+@pytest.mark.parametrize("shape", ["circle", "wavy_oval"])
+def test_cascade_completes_a_lap_on_other_courses(shape):
+    from src.api import simulate, summarize
+    s = summarize(simulate("configs/cascade.yaml", time=40, overrides={"track": {"shape": shape}}))
+    assert s["laps"] >= 1 and s["lost_track_at_s"] is None and s["mean_lap_rms_cm"] < 3.0

@@ -23,9 +23,15 @@ GENERAL = [
      "servo SG90, ruido en los motores y pequeñas diferencias en la masa y la fricción, para parecerse "
      "más al carrito real.",
      "Compare el mismo controlador en los dos escenarios para ver cuánto empeora con el ruido."),
+    ("Pista",
+     "El camino que debe seguir el carrito: el ocho original del proyecto, una circunferencia o un "
+     "óvalo con ondas en zigzag. Cada pista pone a prueba algo distinto (ver la sección Pistas).",
+     "Los parámetros de los controladores se ajustaron en el ocho: en otras pistas el error puede "
+     "aumentar, y eso es justamente lo que vale la pena medir."),
     ("Tiempo simulado",
-     "Cuántos segundos dura la simulación (máximo 120 s). Una vuelta completa dura cerca de 12 s con "
-     "el LQR, 23 s con el MPC y 31 s con la cascada.",
+     "Cuántos segundos dura la simulación (máximo 120 s). En el ocho, una vuelta dura cerca de 12 s "
+     "con el LQR, 23 s con el MPC y 31 s con la cascada; en la circunferencia es más corta y en el "
+     "óvalo con ondas, un poco más larga.",
      "Para obtener el error por vuelta, simule al menos una vuelta completa (60 s es un buen valor)."),
     ("Semilla",
      "Número que fija el azar de la simulación: el ruido de los sensores y del motor y las variaciones "
@@ -180,6 +186,55 @@ PARAMS = {
             up="Curvas más suaves, pero tiende a cortarlas.",
             down="Sigue más de cerca la curva, con una dirección más nerviosa."),
     },
+}
+
+SHAPES = {
+    "figure_eight": dict(
+        name="Ocho",
+        what="La pista original del proyecto (lemniscata de Bernoulli): dos curvas en sentidos "
+             "opuestos unidas por un cruce en el centro.",
+        tests="Curvas a izquierda y derecha y el cambio de sentido en el cruce. Es la referencia para "
+              "comparar con los resultados del proyecto."),
+    "circle": dict(
+        name="Circunferencia",
+        what="Una curva de radio constante, siempre hacia el mismo lado.",
+        tests="El error de régimen: si el controlador deja un desvío fijo respecto al camino. Es útil "
+              "para ver el efecto de la integral del LQI (Qi) en la cascada."),
+    "wavy_oval": dict(
+        name="Óvalo con ondas",
+        what="Un óvalo al que se le suman ondas en zigzag a lo largo de todo el recorrido.",
+        tests="Cambios de sentido rápidos y seguidos. Es donde más se nota la capacidad de anticipar "
+              "las curvas (el MPC) y la suavidad de la dirección."),
+}
+
+TRACK = {
+    "track.scale": dict(
+        what="Tamaño del ocho: distancia del centro al extremo de cada lazo.",
+        up="Pista más grande y curvas más abiertas (más fáciles).",
+        down="Pista más pequeña y curvas más cerradas (más difíciles)."),
+    "track.radius": dict(
+        what="Radio de la circunferencia.",
+        up="Curva más abierta y vuelta más larga.",
+        down="Curva más cerrada; por debajo de 15 cm el carrito no puede girar tanto y la plataforma "
+             "no acepta el experimento."),
+    "track.semi_axis_x": dict(
+        what="Medio ancho del óvalo, en la dirección horizontal.",
+        up="Óvalo más largo y extremos más cerrados.",
+        down="Óvalo más corto."),
+    "track.semi_axis_y": dict(
+        what="Medio alto del óvalo, en la dirección vertical.",
+        up="Óvalo más redondo y extremos más abiertos.",
+        down="Óvalo más aplanado y extremos más cerrados."),
+    "track.waves": dict(
+        what="Cuántas ondas (zigzags) tiene el recorrido completo. Debe ser un número entero.",
+        up="Ondas más cortas y seguidas: curvas más cerradas y más difíciles.",
+        down="Ondas más largas y suaves; con 0 queda un óvalo liso."),
+    "track.amplitude": dict(
+        what="Cuánto se aparta cada onda del óvalo, hacia afuera y hacia adentro.",
+        up="Zigzag más pronunciado y curvas más cerradas.",
+        down="Zigzag más suave; con 0 queda un óvalo liso.",
+        tip="Si la curva más cerrada queda por debajo de 15 cm de radio, la plataforma avisa y no "
+            "lanza el experimento."),
 }
 
 TWIN = {

@@ -17,16 +17,7 @@ def generate_figure_eight(num_points=300, scale=1.5):
 
 
 def build_track(num_points=400, scale=1.3, reverse=False, mirror_y=False, start_at_max_x=False):
-    """Figure-eight course as used by the simulations.
-
-    ``reverse`` flips the direction of travel, ``mirror_y`` reflects the course
-    about the x axis and ``start_at_max_x`` makes the first point the rightmost one.
-    """
-    path = generate_figure_eight(num_points=num_points, scale=scale)
-    if reverse:
-        path = path[::-1].copy()
-    if mirror_y:
-        path[:, 1] = -path[:, 1]
-    if start_at_max_x:
-        path = np.roll(path, -int(np.argmax(path[:, 0])), axis=0)
-    return path
+    """Figure-eight course (kept for compatibility; see ``tracks.build_track`` for every shape)."""
+    from src.components.course.tracks import build_track as _build
+    return _build("figure_eight", num_points=num_points, scale=scale, reverse=reverse,
+                  mirror_y=mirror_y, start_at_max_x=start_at_max_x)

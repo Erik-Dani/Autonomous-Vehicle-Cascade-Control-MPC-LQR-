@@ -60,7 +60,8 @@ src/
 │   │   ├── mujoco_car.py          única puerta de acceso al modelo MuJoCo (sección 3)
 │   │   └── kinematic_model.py     modelo de bicicleta simbólico (CasADi) para el MPC
 │   ├── course/
-│   │   ├── figure_eight.py        lemniscata y build_track(...)
+│   │   ├── figure_eight.py        lemniscata (el ocho)
+│   │   ├── tracks.py              build_track(...): ocho, circunferencia y óvalo con ondas
 │   │   └── path_tools.py          longitud de arco, punto más cercano, curvatura, perfil de
 │   │                              velocidad, error lateral, conteo de vueltas
 │   ├── controllers/
@@ -248,8 +249,13 @@ uncertainty: {...}       # gemelo digital
 | `controller` | texto | `cascade` | Controlador a simular |
 | `sim.time` | número | 60 | Tiempo simulado [s] |
 | `sim.seed` | entero | 0 | Semilla de los generadores aleatorios |
-| `track.num_points` | entero | según controlador | Puntos de la lemniscata |
-| `track.scale` | número | según controlador | Semieje mayor [m] |
+| `track.shape` | texto | `figure_eight` | Pista: `figure_eight` (ocho), `circle` (circunferencia) o `wavy_oval` (óvalo con ondas) |
+| `track.num_points` | entero | según controlador | Puntos de la pista (mínimo 50) |
+| `track.scale` | número | según controlador | Ocho: semieje mayor [m] |
+| `track.radius` | número | 0.8 | Circunferencia: radio [m] |
+| `track.semi_axis_x`, `track.semi_axis_y` | número | 1.4, 0.9 | Óvalo con ondas: semiejes del óvalo [m] |
+| `track.waves` | entero | 8 | Óvalo con ondas: número de ondas en todo el recorrido |
+| `track.amplitude` | número | 0.05 | Óvalo con ondas: amplitud de cada onda [m] |
 | `track.reverse` | sí/no | según controlador | Invertir el sentido de recorrido |
 | `track.mirror_y` | sí/no | según controlador | Reflejar respecto al eje x |
 | `track.start_at_max_x` | sí/no | según controlador | Arrancar en el punto más a la derecha |
@@ -299,6 +305,7 @@ por defecto, útil como plantilla.
 | `lqr.yaml`, `mpc.yaml`, `cascade.yaml` | Nominal, idéntico a los scripts originales |
 | `lqr_digital_twin.yaml`, `mpc_digital_twin.yaml`, `cascade_digital_twin.yaml` | Gemelo completo: odometría, servo SG90, motor, planta y perturbación |
 | `cascade_sensors.yaml` | Cascada con odometría y actuadores ideales |
+| `cascade_circle.yaml`, `cascade_wavy_oval.yaml` | Cascada en la circunferencia y en el óvalo con ondas |
 
 ### 6.5 Parámetros principales y su efecto
 
@@ -434,7 +441,7 @@ y el modelo de incertidumbre.
 
 | Comando | Qué verifica |
 |---|---|
-| `python -m pytest` | 70 pruebas unitarias y de integración |
+| `python -m pytest` | 84 pruebas unitarias y de integración |
 | `python -m pytest --nbmake notebooks/` | Que los seis cuadernos se ejecutan de principio a fin |
 
 Las pruebas verifican:
@@ -443,7 +450,8 @@ Las pruebas verifican:
 - la estabilidad de las ganancias LQR y LQI y el signo correcto de la dirección;
 - que la ganancia del LQR coincide con la ecuación (16) del documento técnico;
 - que el MPC de velocidad en forma cerrada coincide con la solución numérica;
-- simulaciones cortas de los tres controladores en lazo cerrado;
+- simulaciones cortas de los tres controladores en lazo cerrado, y de la cascada en la circunferencia y en el óvalo con ondas;
+- que las pistas son cerradas, que su curvatura es posible para el vehículo y que el ocho no cambió;
 - que la calibración reproduce $\eta \approx 260.8$;
 - que los archivos de configuración son válidos y que los nominales reproducen exactamente los programas;
 - los modelos de sensores, actuadores y planta, y que el ruido se repite con la misma semilla;

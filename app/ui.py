@@ -17,7 +17,7 @@ from datetime import datetime
 from fasthtml.common import (A, Article, Button, Code, Details, Div, Fieldset, Footer, Form, H1, H2,
                              H3, H4, Header, Img, Input, Label, Legend, Li, Main, Nav, Ol, Option, P, Pre,
                              Progress, Select, Small, Span, Strong, Style, Summary, Table, Tbody, Td,
-                             Th, Thead, Title, Tr, Ul, FastHTML, Link, Meta, Script)
+                             Th, Thead, Title, Tr, Ul, FastHTML, Link, Meta, NotStr, Script)
 from starlette.staticfiles import StaticFiles
 from starlette.responses import RedirectResponse
 
@@ -26,10 +26,20 @@ from app import settings
 from app.jobs import QueueFull
 from app.schemas import ExperimentRequest
 from src.api import load_config
+from src.components.course.tracks import MIN_RADIUS, build_track, min_turn_radius
 
 STATIC_DIR = os.path.join(os.path.dirname(__file__), "static")
 CONTROLLERS = {"cascade": "Cascada MPC + LQR", "lqr": "LQR puro", "mpc": "MPC puro"}
 SCENARIOS = {"nominal": "Ideal (estado exacto)", "digital_twin": "Gemelo digital (sensores, servo y ruido)"}
+SHAPES = {"figure_eight": "Ocho", "circle": "Circunferencia", "wavy_oval": "Óvalo con ondas"}
+TRACK_FIELDS = {
+    "figure_eight": [("track.scale", "Tamaño del ocho: semieje mayor [m]")],
+    "circle": [("track.radius", "Radio de la circunferencia [m]")],
+    "wavy_oval": [("track.semi_axis_x", "Semieje horizontal del óvalo [m]"),
+                  ("track.semi_axis_y", "Semieje vertical del óvalo [m]"),
+                  ("track.waves", "Número de ondas"),
+                  ("track.amplitude", "Amplitud de las ondas [m]")],
+}
 STATES = {"queued": "En cola", "running": "Simulando", "done": "Terminado", "error": "Error"}
 
 # editable fields shown in the form: (path in the configuration, label)
@@ -116,6 +126,7 @@ legend .help-link, .help-link { font-size: .85rem; font-weight: normal; margin-l
 .tip { font-size: .85rem; border-left: 3px solid #1baf7a; padding-left: .6rem; margin-top: .5rem; }
 .selector { display: flex; flex-wrap: wrap; gap: .5rem; margin: .5rem 0 1.25rem; }
 .selector a { margin: 0; }
+.track-preview { display: block; width: 100%; max-width: 260px; height: auto; margin: .25rem 0 .5rem; }
 figure img { width: 100%; background: #fff; border-radius: .4rem; }
 pre { max-height: 22rem; overflow: auto; font-size: .8rem; }
 """
@@ -186,8 +197,8 @@ def _page(title, *content):
 # ------------------------------------------------------------------------------
 # form
 # ------------------------------------------------------------------------------
-def _fields(controller, scenario, values=None):
-    """Editable fields with the default values of (controller, scenario)."""
+def _fields(controller, scenario, shape="figure_eight", values=None):
+    """Editable fields with the default values of (controller, scenario, course shape)."""
     values = values or {}
     base = load_config(settings.SCENARIOS[scenario].format(controller=controller))
 
@@ -205,7 +216,11 @@ def _fields(controller, scenario, values=None):
         return A("¿Qué significa cada parámetro?", href=f"/help?controller={controller}#{anchor}",
                  target="_blank", cls="help-link")
 
-    parts = [Fieldset(Legend(Strong(f"Parámetros del controlador ({CONTROLLERS[controller]})"),
+    parts = [Fieldset(Legend(Strong(f"Pista: {SHAPES[shape]}"),
+                             A("¿Qué pista elegir?", href=f"/help?controller={controller}#pista",
+                               target="_blank", cls="help-link")),
+                      Div(*inputs(TRACK_FIELDS[shape], helptext.TRACK), cls="fields")),
+             Fieldset(Legend(Strong(f"Parámetros del controlador ({CONTROLLERS[controller]})"),
                              help_link("parametros")),
                       Div(*inputs(FIELDS[controller], helptext.PARAMS[controller]), cls="fields"))]
     if scenario == "digital_twin":
@@ -219,9 +234,10 @@ def _fields(controller, scenario, values=None):
     return Div(*parts, id="fields")
 
 
-def _form(controller="cascade", scenario="nominal", time=60.0, seed=0, label="", values=None, error=None):
+def _form(controller="cascade", scenario="nominal", time=60.0, seed=0, label="", values=None, error=None,
+          shape="figure_eight"):
     swap = dict(hx_get="/form-fields", hx_target="#fields", hx_swap="outerHTML",
-                hx_include="[name=controller],[name=scenario]")
+                hx_include="[name=controller],[name=scenario],[name=shape]")
     tip = {name: what for name, what, _ in helptext.GENERAL}
     return Form(
         P(error, cls="error") if error else None,
@@ -232,8 +248,11 @@ def _form(controller="cascade", scenario="nominal", time=60.0, seed=0, label="",
                    title=tip["Controlador"]),
              Label("Escenario", Select(*[Option(v, value=k, selected=k == scenario)
                                          for k, v in SCENARIOS.items()], name="scenario", **swap),
-                   title=tip["Escenario"])),
-        Grid(Label(f"Tiempo simulado [s] (máx. {settings.MAX_TIME:g}; una vuelta tarda entre 12 y 31 s)",
+                   title=tip["Escenario"]),
+             Label("Pista", Select(*[Option(v, value=k, selected=k == shape)
+                                     for k, v in SHAPES.items()], name="shape", **swap),
+                   title=tip["Pista"])),
+        Grid(Label(f"Tiempo simulado [s] (máx. {settings.MAX_TIME:g}; una vuelta tarda de 8 a 35 s según la pista)",
                    Input(name="time", type="number", value=f"{time:g}", min="1",
                          max=f"{settings.MAX_TIME:g}", step="any", required=True),
                    title=tip["Tiempo simulado"]),
@@ -243,7 +262,7 @@ def _form(controller="cascade", scenario="nominal", time=60.0, seed=0, label="",
              Label("Etiqueta (opcional)", Input(name="label", value=label or "", maxlength="80",
                                                 placeholder="p. ej. Qi = 80"),
                    title=tip["Etiqueta"])),
-        _fields(controller, scenario, values),
+        _fields(controller, scenario, shape, values),
         Button("Lanzar experimento", type="submit"),
         method="post", action="/experiments")
 
@@ -251,12 +270,17 @@ def _form(controller="cascade", scenario="nominal", time=60.0, seed=0, label="",
 def _request_from_form(form):
     controller = form.get("controller", "cascade")
     scenario = form.get("scenario", "nominal")
-    if controller not in FIELDS or scenario not in settings.SCENARIOS:
-        raise ValueError("controlador o escenario no válido")
+    shape = form.get("shape", "figure_eight")
+    if controller not in FIELDS or scenario not in settings.SCENARIOS or shape not in SHAPES:
+        raise ValueError("controlador, escenario o pista no válidos")
     base = load_config(settings.SCENARIOS[scenario].format(controller=controller))
     over = {}
-    specs = FIELDS[controller] + (TWIN_FIELDS if scenario == "digital_twin" else [])
+    if shape != base["track"]["shape"]:
+        _set(over, "track.shape", shape)
+    specs = TRACK_FIELDS[shape] + FIELDS[controller] + (TWIN_FIELDS if scenario == "digital_twin" else [])
     for path, label in specs:
+        if form.get(path) is None:              # field not sent: keep the default value
+            continue
         ref = _get(base, path)
         value = _parse(form.get(path), ref, label)
         if value != ref:
@@ -265,8 +289,14 @@ def _request_from_form(form):
         time, seed = float(form.get("time", 30)), int(float(form.get("seed", 0)))
     except ValueError:
         raise ValueError("tiempo o semilla no válidos")
+    track = {**base["track"], **over.get("track", {})}
+    radius = min_turn_radius(build_track(**track))
+    if radius < MIN_RADIUS:
+        raise ValueError(f"la curva más cerrada de la pista tiene un radio de {radius * 100:.1f} cm y el "
+                         f"carrito necesita al menos {MIN_RADIUS * 100:.0f} cm; use un tamaño mayor, menos "
+                         "ondas o una amplitud menor")
     return ExperimentRequest(controller=controller, scenario=scenario, time=time, seed=seed,
-                             label=(form.get("label") or "").strip() or None,
+                             label=(form.get("label") or "").strip() or None, track=over.get("track", {}),
                              params=over.get("params", {}), uncertainty=over.get("uncertainty", {}))
 
 
@@ -333,11 +363,28 @@ def _help_card(label, key, default, text):
         P(Strong("Consejo: "), text["tip"], cls="tip") if text.get("tip") else None)
 
 
+def _track_svg(path, label):
+    """Small drawing of a course (inline SVG, start point and direction of travel marked)."""
+    w, h, pad = 260, 170, 12
+    (x0, y0), (x1, y1) = path.min(axis=0), path.max(axis=0)
+    k = min((w - 2 * pad) / (x1 - x0), (h - 2 * pad) / (y1 - y0))
+    ox, oy = (w - k * (x1 - x0)) / 2, (h - k * (y1 - y0)) / 2
+    pts = [(ox + k * (x - x0), h - (oy + k * (y - y0))) for x, y in path]
+    line = " ".join(f"{x:.1f},{y:.1f}" for x, y in pts + pts[:1])
+    (sx, sy), (nx, ny) = pts[0], pts[min(6, len(pts) - 1)]
+    return NotStr(
+        f'<svg class="track-preview" viewBox="0 0 {w} {h}" role="img" aria-label="{label}">'
+        f'<polyline points="{line}" fill="none" stroke="#1baf7a" stroke-width="2.5" stroke-linejoin="round"/>'
+        f'<circle cx="{sx:.1f}" cy="{sy:.1f}" r="5" fill="#eb6834"/>'
+        f'<line x1="{sx:.1f}" y1="{sy:.1f}" x2="{nx:.1f}" y2="{ny:.1f}" stroke="#eb6834" stroke-width="2.5"/>'
+        "</svg>")
+
+
 def _help_page(controller):
     nominal = load_config(settings.SCENARIOS["nominal"].format(controller=controller))
     twin = load_config(settings.SCENARIOS["digital_twin"].format(controller=controller))
     summary_labels = {key: label for key, label, _ in SUMMARY}
-    sections = [("empezar", "Cómo empezar"), ("opciones", "Opciones del experimento"),
+    sections = [("empezar", "Cómo empezar"), ("opciones", "Opciones del experimento"), ("pista", "Pistas"),
                 ("parametros", "Parámetros del controlador"), ("gemelo", "Gemelo digital"),
                 ("resultados", "Resultados"), ("herramientas", "Herramientas"), ("consejos", "Consejos")]
     selector = Div(*[A(name, href=f"/help?controller={key}#parametros", role="button",
@@ -363,6 +410,22 @@ def _help_page(controller):
             Div(*[Article(H4(name), P(what), P(Strong("Consejo: "), tip, cls="tip"))
                   for name, what, tip in helptext.GENERAL], cls="help-grid"),
             id="opciones", cls="help-section"),
+
+        Div(H2("Pistas"),
+            P("Las tres pistas son circuitos cerrados, así que en todas se mide el error por vuelta. "
+              "El punto naranja marca la salida y la dirección de recorrido con ",
+              Strong(CONTROLLERS[controller]), "."),
+            Div(*[Article(H4(t["name"]),
+                          _track_svg(build_track(**{**nominal["track"], "shape": key, "num_points": 400}),
+                                     t["name"]),
+                          P(t["what"]), P(Strong("Qué pone a prueba: "), t["tests"], cls="tip"))
+                  for key, t in helptext.SHAPES.items()], cls="help-grid"),
+            H3("Parámetros de las pistas", style="margin-top:1.5rem"),
+            P("Aparecen en el formulario según la pista elegida. Una pista con curvas más cerradas "
+              "que 15 cm de radio no se acepta, porque el carrito no puede girar tanto."),
+            Div(*[_help_card(label, path, _get(nominal, path), helptext.TRACK[path])
+                  for spec in TRACK_FIELDS.values() for path, label in spec], cls="help-grid"),
+            id="pista", cls="help-section"),
 
         Div(H2("Parámetros del controlador"),
             P("Elija el controlador para ver sus parámetros:"),
@@ -422,11 +485,12 @@ def create_ui(jobs):
             try:
                 with open(os.path.join(jobs._dir(src), "request.json"), encoding="utf-8") as f:
                     r = json.load(f)
-                values = _flatten({"params": r["params"], "uncertainty": r["uncertainty"]})
+                track = r.get("track", {})
+                values = _flatten({"track": track, "params": r["params"], "uncertainty": r["uncertainty"]})
                 return _page("Nuevo experimento", H1("Nuevo experimento"),
                              P("Copia del experimento ", A(src, href=f"/experiments/{src}"), "."),
                              _form(r["controller"], r["scenario"], r["time"], r["seed"],
-                                   r.get("label") or "", values))
+                                   r.get("label") or "", values, shape=track.get("shape", "figure_eight")))
             except (KeyError, OSError, ValueError):
                 pass
         return _page("Nuevo experimento", H1("Nuevo experimento"),
@@ -435,10 +499,10 @@ def create_ui(jobs):
                      _form())
 
     @app.get("/form-fields")
-    def form_fields(controller: str = "cascade", scenario: str = "nominal"):
+    def form_fields(controller: str = "cascade", scenario: str = "nominal", shape: str = "figure_eight"):
         if controller not in FIELDS or scenario not in settings.SCENARIOS:
             controller, scenario = "cascade", "nominal"
-        return _fields(controller, scenario)
+        return _fields(controller, scenario, shape if shape in SHAPES else "figure_eight")
 
     @app.post("/experiments")
     async def launch(req):
@@ -449,12 +513,21 @@ def create_ui(jobs):
             msg = getattr(exc, "errors", None)
             msg = "; ".join(e["msg"] for e in exc.errors()) if callable(msg) else str(exc).strip("'\"")
             c, s = form.get("controller", "cascade"), form.get("scenario", "nominal")
+            shape = form.get("shape", "figure_eight")
             if c not in FIELDS or s not in settings.SCENARIOS:
                 c, s = "cascade", "nominal"
-            values = {k: form.get(k) for k, _ in FIELDS[c] + TWIN_FIELDS if form.get(k) is not None}
+            shape = shape if shape in SHAPES else "figure_eight"
+            specs = TRACK_FIELDS[shape] + FIELDS[c] + TWIN_FIELDS
+            values = {k: form.get(k) for k, _ in specs if form.get(k) is not None}
+
+            def number(key, default, kind=float):
+                try:
+                    return kind(float(form.get(key) or default))
+                except ValueError:
+                    return default
             return _page("Nuevo experimento", H1("Nuevo experimento"),
-                         _form(c, s, float(form.get("time") or 30), int(float(form.get("seed") or 0)),
-                               form.get("label", ""), values, error=f"No se pudo lanzar: {msg}"))
+                         _form(c, s, number("time", 60.0), number("seed", 0, int), form.get("label", ""),
+                               values, error=f"No se pudo lanzar: {msg}", shape=shape))
         return RedirectResponse(f"/experiments/{status['id']}", status_code=303)
 
     @app.get("/experiments")
@@ -465,10 +538,11 @@ def create_ui(jobs):
             rows.append(Tr(Td(A(s["id"], href=f"/experiments/{s['id']}")), Td(s.get("label") or ""),
                            Td(CONTROLLERS.get(s.get("controller"), "")),
                            Td(SCENARIOS.get(s.get("scenario"), "").split(" (")[0]),
+                           Td(SHAPES.get(s.get("shape", "figure_eight"), "")),
                            Td(f"{s.get('time', 0):g}"), Td(str(s.get("seed", ""))),
                            Td(Span(STATES.get(s["state"], s["state"]), cls=f"state-{s['state']}")),
                            Td("—" if rms is None else f"{rms:.3f}"), Td(_when(s.get("created")))))
-        table = (Table(Thead(Tr(*[Th(h) for h in ("Id", "Etiqueta", "Controlador", "Escenario", "t [s]",
+        table = (Table(Thead(Tr(*[Th(h) for h in ("Id", "Etiqueta", "Controlador", "Escenario", "Pista", "t [s]",
                                                   "Semilla", "Estado", "RMS [cm]", "Creado")])),
                        Tbody(*rows)) if rows else P("Todavía no hay experimentos."))
         return _page("Historial", H1("Historial de experimentos"), Div(table, cls="overflow-auto"))
@@ -481,6 +555,7 @@ def create_ui(jobs):
             return _page("No encontrado", H1("Experimento no encontrado"), A("Volver", href="/experiments"))
         title = s.get("label") or f"Experimento {job_id}"
         sub = (f"{CONTROLLERS.get(s['controller'])} · {SCENARIOS.get(s['scenario'])} · "
+               f"pista: {SHAPES.get(s.get('shape', 'figure_eight'), '')} · "
                f"{s['time']:g} s simulados · semilla {s['seed']} · {_when(s.get('created'))}")
         return _page(title, H1(title), P(sub), _status_block(jobs, job_id))
 

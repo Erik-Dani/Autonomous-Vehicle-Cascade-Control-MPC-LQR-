@@ -110,6 +110,31 @@ cruce es una trampa para una búsqueda ingenua del punto más cercano.
 | MPC puro | 400 | 1.3 | reflejado en $y$ |
 | Cascada | 900 | 1.3 | invertido, arrancando en el punto más a la derecha |
 
+### Otras pistas
+
+Además del ocho, [`tracks.py`](../../src/components/course/tracks.py) genera dos circuitos
+cerrados más, que se eligen con `track.shape`:
+
+* **Circunferencia** (`circle`) de radio $R$: curvatura constante $\kappa = 1/R$. Muestra el error
+  de régimen (un desvío que no desaparece) y el efecto de la integral del LQI.
+* **Óvalo con ondas** (`wavy_oval`): una elipse de semiejes $a_x, a_y$ a la que se suma una onda
+  senoidal a lo largo de su normal $\hat{n}(s)$, distribuida de manera uniforme en la longitud de
+  arco $s \in [0, P)$:
+
+$$
+\mathbf{p}(s) = \mathbf{e}(s) + A \sin\!\left(\frac{2\pi n s}{P}\right)\hat{n}(s),
+$$
+
+  con $n$ ondas (entero, para que el circuito cierre) de amplitud $A$. Produce cambios de sentido
+  rápidos y seguidos.
+
+Todas las pistas se remuestrean con puntos equidistantes, y se rechaza cualquier pista cuya curva
+más cerrada tenga un radio menor que 15 cm: el radio mínimo de giro del vehículo es
+$L/\tan\delta_{\max} = 0.07/\tan(0.52) \approx 0.12$ m. Con los valores por defecto ($R = 0.8$ m;
+$a_x = 1.4$ m, $a_y = 0.9$ m, $n = 8$, $A = 0.05$ m), el radio mínimo es de 0.80 m en la
+circunferencia, 0.29 m en el óvalo con ondas y 0.43 m en el ocho de la cascada. Los parámetros de
+los controladores se sintonizaron en el ocho.
+
 ## 1.4 Utilidades de trayectoria
 
 Todas están en [`path_tools.py`](../../src/components/course/path_tools.py).

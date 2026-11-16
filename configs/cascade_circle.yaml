@@ -1,0 +1,10 @@
+# =====================================================================
+# Cascada MPC + LQR en una circunferencia (curvatura constante).
+# Uso:  python run.py configs/cascade_circle.yaml
+# Solo se escriben las claves que cambian respecto a la configuración base.
+# =====================================================================
+controller: cascade
+
+track:
+  shape: circle
+  radius: 0.8                  # radio de la circunferencia [m]

@@ -207,10 +207,12 @@ Todos los campos son opcionales. Si no se escriben, se usa el valor por defecto.
 | `time` | Tiempo simulado [s] | mayor que 0 y hasta 120 | `30` |
 | `seed` | Semilla del ruido; solo influye en el gemelo digital | entero ≥ 0 | `0` |
 | `label` | Etiqueta para reconocer el experimento | texto de hasta 80 caracteres | ninguna |
+| `track` | Pista y su tamaño | ver 5.4 | el ocho |
 | `params` | Cambios en los parámetros del controlador | ver 5.2 | sin cambios |
 | `uncertainty` | Cambios en el gemelo digital | ver 5.3 | sin cambios |
 
-Una vuelta completa a la pista tarda unos 12 s con el LQR, 23 s con el MPC y 31 s con la cascada.
+En el ocho, una vuelta completa tarda unos 12 s con el LQR, 23 s con el MPC y 31 s con la cascada;
+en la circunferencia es más corta y en el óvalo con ondas, un poco más larga.
 Para obtener métricas por vuelta, `time` debe ser al menos de una vuelta.
 
 ### 5.2 Parámetros del controlador (`params`)
@@ -264,7 +266,30 @@ masa:
 El significado de cada parámetro y el origen de sus valores están en
 [ARQUITECTURA.md, sección 5](ARQUITECTURA.md#5-modelo-de-incertidumbre-gemelo-digital).
 
-### 5.4 Reglas de validación
+### 5.4 Pista (`track`)
+
+Por defecto el carrito recorre el ocho. Con `track` se elige otra pista y su tamaño:
+
+```json
+{"controller": "cascade", "time": 60, "track": {"shape": "circle", "radius": 0.6}}
+```
+
+```json
+{"controller": "mpc", "time": 60,
+ "track": {"shape": "wavy_oval", "waves": 6, "amplitude": 0.04}}
+```
+
+| Pista (`shape`) | Parámetros | Por defecto |
+|---|---|---|
+| `"figure_eight"`: el ocho original | `scale`: semieje mayor [m] | 1.3 (1.4 en el LQR) |
+| `"circle"`: circunferencia | `radius`: radio [m] | 0.8 |
+| `"wavy_oval"`: óvalo con ondas en zigzag | `semi_axis_x`, `semi_axis_y`: semiejes del óvalo [m]; `waves`: número de ondas (entero); `amplitude`: amplitud de las ondas [m] | 1.4, 0.9, 8, 0.05 |
+
+Las tres pistas son circuitos cerrados, así que en todas se miden las vueltas. Si la curva más
+cerrada de la pista tiene un radio menor que 15 cm, el experimento no se acepta: el carrito no
+puede girar tanto.
+
+### 5.5 Reglas de validación
 
 El servidor revisa la petición antes de aceptarla:
 
@@ -394,6 +419,8 @@ Los mensajes del servidor están en inglés. Los más comunes:
 | `422` | `params.Q must be a list of 4 numbers` | La lista no tiene el tamaño correcto | Revisar el tamaño en `/api/controllers` |
 | `422` | `Input should be 'lqr', 'mpc' or 'cascade'` | Controlador desconocido | Usar uno de los tres nombres |
 | `422` | `time must be <= 120 s` | Tiempo mayor que el máximo | Reducir `time` |
+| `422` | `track.shape must be one of [...]` | Pista desconocida | Usar `figure_eight`, `circle` o `wavy_oval` |
+| `422` | `the tightest curve of the course has a radius of ...` | La pista tiene una curva más cerrada de lo que el carrito puede girar | Aumentar el tamaño o reducir el número o la amplitud de las ondas |
 | `404` | `experiment not found` | El `id` no existe | Copiar el `id` completo de la respuesta del `POST` |
 | `404` | `file not found (...)` | El experimento no ha terminado o el nombre del archivo está mal | Esperar a `done` y revisar el nombre |
 | `503` | `there are already 20 experiments waiting` | La fila está llena | Esperar y volver a intentar |
@@ -542,6 +569,7 @@ Petición completa de ejemplo:
 {
   "controller": "cascade",
   "scenario": "digital_twin",
+  "track": {"shape": "wavy_oval"},
   "time": 60,
   "seed": 3,
   "label": "servo a 100 Hz y Qi = 80",

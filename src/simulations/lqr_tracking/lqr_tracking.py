@@ -20,7 +20,7 @@ import numpy as np
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "..")))
 
 from src.components.controllers.lqr_mimo import LQRController  # noqa: E402
-from src.components.course.figure_eight import build_track  # noqa: E402
+from src.components.course.tracks import build_track, check_track  # noqa: E402
 from src.components.course.path_tools import build_arclength, lookahead_index  # noqa: E402
 from src.components.simulation_runner import SimulationRunner, standard_arguments  # noqa: E402
 from src.components.vehicle.mujoco_car import WHEELBASE, model_timestep  # noqa: E402
@@ -28,7 +28,8 @@ from src.components.vehicle.mujoco_car import WHEELBASE, model_timestep  # noqa:
 NAME, TITLE, TRACK_RGBA, TRACK_STRIDE = "LQR", "Pure LQR", (1.0, 0.4, 0.0, 0.6), 4
 
 # --- default parameters (overridable from a YAML config) ------------------------
-DEFAULT_TRACK = dict(num_points=400, scale=1.4, reverse=True, mirror_y=False, start_at_max_x=False)
+DEFAULT_TRACK = dict(shape="figure_eight", num_points=400, scale=1.4, reverse=True, mirror_y=False, start_at_max_x=False,
+                     radius=0.8, semi_axis_x=1.4, semi_axis_y=0.9, waves=8, amplitude=0.05)  # circle / wavy_oval
 DEFAULT_PARAMS = dict(
     dt_control=0.02,          # dt used to discretise the LQR model [s]
     eta=8.0,                  # torque -> acceleration gain used by the LQR model
@@ -80,6 +81,7 @@ def make_runner(params=None, track=None, uncertainty=None):
     """Build the simulation. ``params``/``track`` override the defaults above."""
     params = {**DEFAULT_PARAMS, **(params or {})}
     path = build_track(**{**DEFAULT_TRACK, **(track or {})})
+    check_track(path)
     agent = LQRAgent(path, model_timestep(), params)
     return SimulationRunner(agent, path, name=NAME, title=TITLE, track_rgba=TRACK_RGBA,
                             track_stride=TRACK_STRIDE, uncertainty=uncertainty)

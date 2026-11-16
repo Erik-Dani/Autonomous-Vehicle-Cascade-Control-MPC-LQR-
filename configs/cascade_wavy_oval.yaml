@@ -1,0 +1,13 @@
+# =====================================================================
+# Cascada MPC + LQR en un óvalo con ondas en zigzag.
+# Uso:  python run.py configs/cascade_wavy_oval.yaml
+# Solo se escriben las claves que cambian respecto a la configuración base.
+# =====================================================================
+controller: cascade
+
+track:
+  shape: wavy_oval
+  semi_axis_x: 1.4             # medio ancho del óvalo [m]
+  semi_axis_y: 0.9             # medio alto del óvalo [m]
+  waves: 8                     # número de ondas en todo el recorrido (entero)
+  amplitude: 0.05              # amplitud de cada onda [m]

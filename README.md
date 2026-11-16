@@ -42,6 +42,7 @@ motor noise and variation of the physical parameters.
   length, curvature, speed profile) and signal filters.
 * Interactive viewer **or** headless runs, with GIF recording.
 * The **same error metric** in the three examples, so the results are comparable.
+* **Three closed courses**: the original figure-eight, a circle and a wavy oval (zig-zag on an oval).
 * **Experiments defined in text files** (`configs/*.yaml`), run with `run.py`, with text results
   (CSV, JSON, YAML).
 * **Configurable digital twin**: encoder + gyroscope odometry, servo with PWM refresh, dead band
@@ -50,7 +51,7 @@ motor noise and variation of the physical parameters.
   part, including a Monte Carlo robustness study.
 * **Web experimentation platform** (FastHTML + FastAPI): form, simulation queue, downloadable
   results, history and JSON API, ready to deploy with Docker.
-* 70 `pytest` tests plus execution of every notebook, run on every push with GitHub Actions
+* 84 `pytest` tests plus execution of every notebook, run on every push with GitHub Actions
   (Ubuntu and Windows).
 
 ## Requirements
@@ -114,6 +115,7 @@ Other commands:
 ```bash
 python src/simulations/compare_controllers.py --time 120     # comparison figure and table
 python src/simulations/calibrate_eta/calibrate_eta.py        # identification of eta
+python run.py configs/cascade_wavy_oval.yaml                 # another course (also cascade_circle.yaml)
 python -m pytest                                             # tests
 python -m pytest --nbmake notebooks/                         # run every notebook
 ```

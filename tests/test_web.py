@@ -131,6 +131,9 @@ def test_help_texts_cover_every_form_field():
     for controller, spec in FIELDS.items():
         assert set(helptext.PARAMS[controller]) == {path for path, _ in spec}
     assert set(helptext.TWIN) == {path for path, _ in TWIN_FIELDS}
+    from app.ui import SHAPES, TRACK_FIELDS
+    assert set(helptext.TRACK) == {path for spec in TRACK_FIELDS.values() for path, _ in spec}
+    assert set(helptext.SHAPES) == set(SHAPES)
     assert {key for key, _ in helptext.RESULTS} == {key for key, _, _ in SUMMARY}
     for text in [*helptext.TWIN.values(), *(t for c in helptext.PARAMS.values() for t in c.values())]:
         assert text["what"] and text["up"] and text["down"]
@@ -151,3 +154,28 @@ def test_help_links(client):
     twin = client.get("/form-fields", params={"controller": "mpc", "scenario": "digital_twin"}).text
     assert "/help?controller=mpc#parametros" in twin and "/help?controller=mpc#gemelo" in twin
     assert 'title="Cuántas veces por segundo' in twin                  # tooltip of a parameter
+
+
+# ------------------------------------------------------------------ courses
+@pytest.mark.parametrize("track", [{"shape": "square"}, {"shape": "circle", "radius": 0.1},
+                                   {"shape": "wavy_oval", "waves": 30}, {"radius": "big"}])
+def test_invalid_tracks(client, track):
+    assert client.post("/api/experiments", json={"track": track}).status_code == 422
+
+
+def test_form_with_course(client):
+    fields = client.get("/form-fields", params={"controller": "cascade", "shape": "wavy_oval"}).text
+    assert 'name="track.waves"' in fields and 'name="track.scale"' not in fields
+    r = client.post("/experiments", data={"controller": "cascade", "scenario": "nominal", "shape": "circle",
+                                           "track.radius": "0.6", "time": "2", "seed": "0"},
+                    follow_redirects=False)
+    assert r.status_code == 303
+    job_id = r.headers["location"].rsplit("/", 1)[-1]
+    assert _wait(client, job_id)["state"] == "done"
+    cfg = client.get(f"/api/experiments/{job_id}/files/config.yaml").text
+    assert "shape: circle" in cfg and "radius: 0.6" in cfg
+    assert "Circunferencia" in client.get("/experiments").text
+    assert 'value="circle" selected' in client.get("/", params={"from": job_id}).text
+    bad = client.post("/experiments", data={"controller": "cascade", "scenario": "nominal", "shape": "circle",
+                                             "track.radius": "0.05", "time": "2", "seed": "0"})
+    assert "No se pudo lanzar" in bad.text and "15 cm" in bad.text

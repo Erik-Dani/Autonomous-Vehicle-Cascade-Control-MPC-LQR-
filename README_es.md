@@ -42,6 +42,7 @@ SG90, ruido en los motores y variación de los parámetros físicos.
   (*lookahead* por longitud de arco, curvatura, perfil de velocidad) y filtros.
 * Visor interactivo **o** ejecución sin interfaz gráfica (*headless*), con grabación de GIF.
 * La **misma métrica de error** en los tres ejemplos, para que los resultados sean comparables.
+* **Tres pistas cerradas**: el ocho original, una circunferencia y un óvalo con ondas en zigzag.
 * **Experimentos definidos en archivos de texto** (`configs/*.yaml`) que se ejecutan con
   `run.py` y producen resultados en texto (CSV, JSON, YAML).
 * **Gemelo digital configurable**: odometría con encoder y giroscopio, servo con refresco PWM,
@@ -51,7 +52,7 @@ SG90, ruido en los motores y variación de los parámetros físicos.
   parte, incluido un análisis de robustez con Monte Carlo.
 * **Plataforma web de experimentación** (FastHTML + FastAPI): formulario, cola de simulaciones,
   resultados descargables, historial y API JSON, lista para publicarse con Docker.
-* 70 pruebas con `pytest` y ejecución automática de los cuadernos, que GitHub Actions corre en
+* 84 pruebas con `pytest` y ejecución automática de los cuadernos, que GitHub Actions corre en
   cada push (Ubuntu y Windows).
 
 ## Requisitos
@@ -121,6 +122,7 @@ Otros comandos:
 ```bash
 python src/simulations/compare_controllers.py --time 120     # figura y tabla comparativas
 python src/simulations/calibrate_eta/calibrate_eta.py        # identificación de eta
+python run.py configs/cascade_wavy_oval.yaml                 # otra pista (también cascade_circle.yaml)
 python -m pytest                                             # pruebas
 python -m pytest --nbmake notebooks/                         # ejecutar todos los cuadernos
 ```

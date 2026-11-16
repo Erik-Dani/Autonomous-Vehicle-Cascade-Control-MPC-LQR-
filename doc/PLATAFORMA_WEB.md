@@ -83,8 +83,9 @@ python -m app --host 0.0.0.0 --port 8000
 
 ## 3. Uso desde el navegador
 
-1. **Nuevo experimento** (`/`): se elige el controlador y el escenario (ideal o gemelo digital),
-   el tiempo simulado, la semilla y una etiqueta opcional. El formulario muestra los parámetros
+1. **Nuevo experimento** (`/`): se elige el controlador, el escenario (ideal o gemelo digital),
+   la pista (ocho, circunferencia u óvalo con ondas), el tiempo simulado, la semilla y una etiqueta
+   opcional. El formulario muestra los parámetros
    principales con sus valores por defecto; al cambiar de controlador o escenario se actualizan.
 2. Al lanzar, la página del experimento muestra la posición en la cola y el progreso.
 3. Al terminar aparecen la tabla de métricas, la figura, las descargas (CSV, JSON, YAML) y la
@@ -123,6 +124,7 @@ Cuerpo de `POST /api/experiments` (todos los campos son opcionales):
 {
   "controller": "cascade",
   "scenario": "digital_twin",
+  "track": {"shape": "circle", "radius": 0.6},
   "time": 60,
   "seed": 3,
   "label": "servo a 100 Hz",
@@ -131,7 +133,7 @@ Cuerpo de `POST /api/experiments` (todos los campos son opcionales):
 }
 ```
 
-Las claves válidas de `params` y `uncertainty` son las que devuelve `GET /api/controllers`.
+Las claves válidas de `track`, `params` y `uncertainty` son las que devuelve `GET /api/controllers`.
 Una clave desconocida o un valor de otro tipo produce un error `422` con el motivo.
 
 Ejemplo desde Python (cuaderno o script):

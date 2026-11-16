@@ -110,6 +110,30 @@ and the crossing itself is a trap for a naive nearest-point search.
 | Pure MPC | 400 | 1.3 | mirrored in $y$ |
 | Cascade | 900 | 1.3 | reversed, starting at the rightmost point |
 
+### Other courses
+
+Besides the figure-eight, [`tracks.py`](../src/components/course/tracks.py) generates two more
+closed courses, selected with `track.shape`:
+
+* **Circle** (`circle`) of radius $R$: constant curvature $\kappa = 1/R$. It shows the steady-state
+  error (an offset that does not vanish) and the effect of the LQI integral.
+* **Wavy oval** (`wavy_oval`): an ellipse with semi-axes $a_x, a_y$ plus a sinusoidal wave along
+  its normal $\hat{n}(s)$, spread evenly over the arc length $s \in [0, P)$:
+
+$$
+\mathbf{p}(s) = \mathbf{e}(s) + A \sin\!\left(\frac{2\pi n s}{P}\right)\hat{n}(s),
+$$
+
+  with $n$ waves (an integer, so the course closes) of amplitude $A$. It produces quick,
+  consecutive changes of direction.
+
+All courses are resampled with equally spaced points, and a course whose tightest curve has a
+radius below 15 cm is rejected: the minimum turning radius of the car is
+$L/\tan\delta_{\max} = 0.07/\tan(0.52) \approx 0.12$ m. With the default values ($R = 0.8$ m;
+$a_x = 1.4$ m, $a_y = 0.9$ m, $n = 8$, $A = 0.05$ m), the minimum radius is 0.80 m on the circle,
+0.29 m on the wavy oval and 0.43 m on the cascade's figure-eight. The controller parameters were
+tuned on the figure-eight.
+
 ## 1.4 Path utilities
 
 All helpers live in [`path_tools.py`](../src/components/course/path_tools.py).

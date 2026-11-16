@@ -11,7 +11,8 @@ sim:
   time: 60.0                   # tiempo simulado [s]
   seed: 0                      # semilla aleatoria (solo influye si hay incertidumbre)
 
-track:                         # lemniscata de Bernoulli
+track:                         # pista (ver doc/ARQUITECTURA.md, sección 6.1)
+  shape: figure_eight          # figure_eight (ocho) | circle | wavy_oval
   num_points: 900
   scale: 1.3                   # semieje mayor [m]
   reverse: true                # invertir el sentido de recorrido

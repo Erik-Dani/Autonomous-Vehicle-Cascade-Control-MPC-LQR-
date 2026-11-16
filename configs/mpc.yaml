@@ -8,7 +8,8 @@ sim:
   time: 60.0
   seed: 0
 
-track:
+track:                         # pista (ver doc/ARQUITECTURA.md, sección 6.1)
+  shape: figure_eight          # figure_eight (ocho) | circle | wavy_oval
   num_points: 400
   scale: 1.3
   mirror_y: true
