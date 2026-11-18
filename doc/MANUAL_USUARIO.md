@@ -311,6 +311,7 @@ lista completa de parámetros y lo que hace cada uno está en
 | `python` no se reconoce como comando | Reinstale Python marcando **"Add python.exe to PATH"**, o use `py` en lugar de `python`. |
 | PowerShell no deja activar el entorno (error de permisos o *execution policy*) | Ejecute una vez `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned` y vuelva a activarlo. |
 | `ModuleNotFoundError: No module named '...'` (por ejemplo `mujoco` o `uvicorn`) | Faltan librerías o el entorno no está activo. Active el entorno (2.3) y ejecute `python -m pip install -r requirements.txt`. |
+| `OSError: [WinError 4551] Una directiva de Control de aplicaciones bloqueó este archivo` | Windows (Control inteligente de aplicaciones o una política de la institución) bloqueó un archivo. Desde esta versión el proyecto omite los complementos opcionales de MuJoCo que Windows bloquee, porque no los usa. Si el error menciona otro archivo, revise *Seguridad de Windows → Control de aplicaciones y navegador → Control inteligente de aplicaciones*, o consulte con soporte técnico si el equipo es de la universidad. |
 | La ventana de MuJoCo no abre o da un error de gráficos (OpenGL) | Actualice el controlador de la tarjeta de video, o simule sin ventana con `--headless`. |
 | Aparece un texto largo sobre "Ipopt" al iniciar el MPC | Es un mensaje informativo normal; no es un error. |
 | `No full lap completed - no worst-lap figure` | Cerró la ventana antes de completar una vuelta. Déjela correr más tiempo (sección 3). |
