@@ -94,12 +94,26 @@ def test_unknown_experiment(client):
 
 # ------------------------------------------------------------------ pages
 def test_pages(client):
-    page = client.get("/").text
+    page = client.get("/new").text
     assert "Nuevo experimento" in page and 'name="params.Qi"' in page
+    assert 'name="controller" value="cascade" checked' in page
+    lqr = client.get("/new", params={"controller": "lqr", "shape": "circle"}).text
+    assert 'name="params.v_target"' in lqr and 'value="circle" checked' in lqr
     twin = client.get("/form-fields", params={"controller": "lqr", "scenario": "digital_twin"}).text
     assert 'name="params.Q"' in twin and "uncertainty.servo.update_rate_hz" in twin
     assert client.get("/static/htmx.min.js").status_code == 200
     assert client.get("/static/../schemas.py").status_code == 404
+    for name in ("theme.css", "theme.js", "favicon.svg", "fonts/inter-latin-wght-normal.woff2", "media/lqr.mp4"):
+        assert client.get(f"/static/{name}").status_code == 200
+
+
+def test_home_page(client):
+    home = client.get("/").text
+    for text in ("Lanzar un experimento", 'href="/new"', "Tres controladores", "Tres pistas", "Cómo funciona",
+                 "/static/media/cascade.mp4", "animateMotion", 'id="theme-toggle"', 'aria-current="page"'):
+        assert text in home
+    for key in ("lqr", "mpc", "cascade"):
+        assert f"/new?controller={key}" in home
 
 
 def test_form_launch_and_result_page(client):
@@ -115,7 +129,11 @@ def test_form_launch_and_result_page(client):
     assert "Terminado" in client.get(f"/experiments/{job_id}").text
     assert "form" in client.get("/experiments").text
     # copy of a previous experiment keeps the changed value
-    assert 'value="0.4"' in client.get("/", params={"from": job_id}).text
+    assert 'value="0.4"' in client.get("/new", params={"from": job_id}).text
+    # old links to the form (/?from=<id>) are redirected to /new
+    old = client.get("/", params={"from": job_id}, follow_redirects=False)
+    assert old.status_code == 307 and old.headers["location"] == f"/new?from={job_id}"
+    assert f"/new?from={job_id}" in client.get(f"/experiments/{job_id}").text     # "Repetir" button
 
 
 def test_form_error_is_shown(client):
@@ -175,7 +193,7 @@ def test_form_with_course(client):
     cfg = client.get(f"/api/experiments/{job_id}/files/config.yaml").text
     assert "shape: circle" in cfg and "radius: 0.6" in cfg
     assert "Circunferencia" in client.get("/experiments").text
-    assert 'value="circle" selected' in client.get("/", params={"from": job_id}).text
+    assert 'value="circle" checked' in client.get("/new", params={"from": job_id}).text
     bad = client.post("/experiments", data={"controller": "cascade", "scenario": "nominal", "shape": "circle",
                                              "track.radius": "0.05", "time": "2", "seed": "0"})
     assert "No se pudo lanzar" in bad.text and "≥ 0.15" in bad.text

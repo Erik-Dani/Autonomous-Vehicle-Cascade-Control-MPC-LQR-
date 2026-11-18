@@ -12,6 +12,31 @@ Each entry:
     tip    optional practical advice
 """
 
+# short presentation of each controller (home page and form)
+CONTROLLER_INFO = {
+    "cascade": dict(
+        tag="Versión final del proyecto",
+        short="Dos lazos: un MPC decide la velocidad y un LQI corrige la dirección.",
+        long="El MPC de velocidad anticipa las curvas y frena antes de entrar; el LQI de dirección, con "
+             "acción integral, elimina el error lateral que queda. Es el diseño pensado para llevar al "
+             "carrito real."),
+    "lqr": dict(
+        tag="Regulador lineal cuadrático",
+        short="Una sola ley de control calcula a la vez el giro y el torque.",
+        long="Linealiza el modelo del carrito alrededor del camino y obtiene la ganancia óptima que "
+             "equilibra el error contra el esfuerzo. Con el estado exacto es el más preciso, pero es "
+             "sensible al ruido del encoder."),
+    "mpc": dict(
+        tag="Control predictivo",
+        short="En cada paso resuelve una optimización mirando varios pasos hacia adelante.",
+        long="Predice el movimiento del carrito sobre un horizonte, elige la mejor secuencia de giro y "
+             "aceleración y respeta los límites del servo y del motor. Es el más tolerante al ruido."),
+}
+SCENARIO_INFO = {
+    "nominal": "El controlador conoce el estado exacto; motores y servo responden al instante.",
+    "digital_twin": "Sensores reales (encoder y giroscopio), servo SG90, ruido y variaciones de la planta.",
+}
+
 GENERAL = [
     ("Controlador",
      "El \"cerebro\" que decide cómo girar y cuánto acelerar. Cada controlador tiene sus propios "

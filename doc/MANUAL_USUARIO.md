@@ -2,7 +2,7 @@
 
 **Control en cascada MPC + LQR para vehículo autónomo**
 Repositorio: <https://github.com/Erik-Dani/AutonomousVehicleCascadeControl-MPC-LQR>
-Autor: Erik Danilo Chavaco Hurtado · Versión 2.0 · Noviembre de 2026
+Autor: Erik Danilo Chavaco Hurtado · Versión 2.1 · Noviembre de 2026
 
 [Volver al README](../README_es.md) · [Versión PDF](Manual_de_usuario.pdf) · [Manual de la API](MANUAL_API.md)
 
@@ -178,20 +178,23 @@ python -m app
 Cuando aparezca `Uvicorn running on http://127.0.0.1:8000`, está lista. **No cierre esta terminal**
 mientras use la plataforma.
 
-**2. Abrir el navegador** en <http://127.0.0.1:8000>.
+**2. Abrir el navegador** en <http://127.0.0.1:8000>. Se abre la portada, que presenta los tres
+controladores, las tres pistas y los últimos experimentos. El botón de la luna (o el sol), arriba a
+la derecha, cambia entre tema claro y oscuro.
 
-**3. Lanzar un experimento:**
+**3. Lanzar un experimento.** Pulse **Lanzar un experimento** (o **Nuevo experimento** en el menú):
 
-1. Elija el **controlador**, el **escenario**, *Ideal* (sin ruido) o *Gemelo digital* (con los
-   sensores y el ruido del carrito real), y la **pista**: el *Ocho*, una *Circunferencia* o un
-   *Óvalo con ondas* en zigzag.
+1. Haga clic en las tarjetas para elegir el **controlador**, el **escenario**, *Ideal* (sin
+   ruido) o *Gemelo digital* (con los sensores y el ruido del carrito real), y la **pista**: el
+   *Ocho*, una *Circunferencia* o un *Óvalo con ondas* en zigzag.
 2. Escriba el **tiempo simulado** (por ejemplo, 60 s para ver al menos una vuelta).
 3. Si quiere, cambie algún parámetro y escriba una **etiqueta** para reconocer el experimento.
    Para ver el carrito en MuJoCo, marque **Grabar video de la simulación** (hasta 60 s).
 4. Pulse **Lanzar experimento**.
 
-**4. Ver el resultado.** La página muestra el avance y, al terminar, la tabla de resultados, las
-gráficas y los botones para descargar los datos. El enlace **Historial** reúne todos los
+**4. Ver el resultado.** La página muestra el avance y, al terminar, los indicadores principales
+(RMS por vuelta, error máximo, vueltas y velocidad media), la tabla de resultados, las gráficas y
+los botones para descargar los datos. El enlace **Historial** reúne todos los
 experimentos realizados.
 
 **Ver el carrito en MuJoCo.** Si marcó *Grabar video*, la página de resultados muestra el video

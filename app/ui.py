@@ -1,20 +1,25 @@
 """
 Web interface (FastHTML + HTMX), in Spanish.
 
-    /                      form to launch an experiment (``?from=<id>`` copies a previous one)
+    /                      home page: the project, the controllers, the courses and recent experiments
+    /new                   form to launch an experiment (``?from=<id>`` copies a previous one)
     /experiments           history of experiments
     /experiments/{id}      progress and results of one experiment
     /help                  help: what each option and parameter does (``?controller=lqr|mpc|cascade``)
 
 The pages use the same ``JobManager`` as the JSON API, so an experiment launched
 from a script appears here and vice versa.
+
+The look comes from ``app/static/theme.css`` (design tokens, light and dark themes) on top of
+Pico CSS; ``app/static/theme.js`` remembers the theme chosen with the button in the header.
 """
 
 import json
 import os
+from urllib.parse import quote
 from datetime import datetime
 
-from fasthtml.common import (A, Article, Button, Code, Details, Div, Fieldset, Footer, Form, H1, H2,
+from fasthtml.common import (A, Article, Section, Figure, Figcaption, Source, Button, Code, Details, Div, Fieldset, Footer, Form, H1, H2,
                              H3, H4, Header, Img, Input, Label, Legend, Li, Main, Nav, Ol, Option, P, Pre,
                              Progress, Select, Small, Span, Strong, Style, Summary, Table, Tbody, Td,
                              Th, Thead, Title, Tr, Ul, Video, FastHTML, Link, Meta, NotStr, Script)
@@ -101,41 +106,6 @@ SUMMARY = [
     ("unstable_at_s", "Inestabilidad numérica en t [s]", "{:.2f}"),
 ]
 
-CSS = """
-:root { --pico-font-size: 100%; }
-main.container { max-width: 1100px; }
-header nav { border-bottom: 1px solid var(--pico-muted-border-color); margin-bottom: 1.5rem; }
-header nav, header nav ul { flex-wrap: wrap; }
-@media (max-width: 600px) { header nav ul:last-child { margin-left: 0; } header nav li { padding: .35rem .5rem; } }
-.fields { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 0 1rem; }
-.fields label { font-size: .85rem; }
-.error { color: var(--pico-del-color); }
-.state-done { color: #1baf7a; } .state-error { color: #d03b3b; } .state-running, .state-queued { color: #eb6834; }
-.summary td:last-child { text-align: right; font-variant-numeric: tabular-nums; }
-legend .help-link, .help-link { font-size: .85rem; font-weight: normal; margin-left: .5rem; }
-.fields label[title] { cursor: help; }
-.help-toc { display: flex; flex-wrap: wrap; gap: .25rem 1.25rem; font-size: .9rem; margin-bottom: 2rem; }
-.help-section { margin-top: 2.5rem; scroll-margin-top: 1rem; }
-.help-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 1rem; }
-.help-grid article { margin: 0; padding: 1rem 1.1rem; }
-.help-grid h4 { margin-bottom: .3rem; font-size: 1rem; }
-.help-grid p { margin-bottom: .45rem; font-size: .92rem; }
-.help-meta { font-size: .8rem; color: var(--pico-muted-color); margin-bottom: .5rem; }
-.effect { display: grid; grid-template-columns: 1.4rem 1fr; font-size: .9rem; margin-bottom: .2rem; }
-.effect b { color: var(--pico-muted-color); }
-.tip { font-size: .85rem; border-left: 3px solid #1baf7a; padding-left: .6rem; margin-top: .5rem; }
-.selector { display: flex; flex-wrap: wrap; gap: .5rem; margin: .5rem 0 1.25rem; }
-.selector a { margin: 0; }
-.video-box video, .video-box img { width: 100%; border-radius: .4rem; background: #000; }
-.notice { border-left: 4px solid #eda100; background: rgba(237, 161, 0, .08); padding: .7rem 1rem;
-          border-radius: .3rem; font-size: .9rem; margin-bottom: 1rem; }
-.viewer-msg { font-size: .9rem; margin-top: .5rem; }
-.track-preview { display: block; width: 100%; max-width: 260px; height: auto; margin: .25rem 0 .5rem; }
-figure img { width: 100%; background: #fff; border-radius: .4rem; }
-pre { max-height: 22rem; overflow: auto; font-size: .8rem; }
-"""
-
-
 # ------------------------------------------------------------------------------
 # helpers
 # ------------------------------------------------------------------------------
@@ -179,23 +149,56 @@ def _parse(text, ref, label):
         raise ValueError(f"valor no válido en «{label}»{n}")
 
 
+def _pill(state):
+    """Colored label of the state of an experiment (the text always says the state)."""
+    return Span(STATES.get(state, state), cls=f"pill pill-{state}")
+
+
 def _when(ts):
     return datetime.fromtimestamp(ts).strftime("%Y-%m-%d %H:%M") if ts else ""
 
 
-def _page(title, *content):
+REPO = "https://github.com/Erik-Dani/AutonomousVehicleCascadeControl-MPC-LQR"
+NAV = [("home", "Inicio", "/"), ("new", "Nuevo experimento", "/new"), ("history", "Historial", "/experiments"),
+       ("help", "Ayuda", "/help"), ("api", "API", "/docs")]
+LOGO = NotStr(
+    '<svg viewBox="0 0 76 44" aria-hidden="true" focusable="false"><defs><linearGradient id="lg" x1="0" x2="1">'
+    '<stop offset="0" stop-color="var(--color-lqr)"/><stop offset=".55" stop-color="var(--color-cascade)"/>'
+    '<stop offset="1" stop-color="var(--color-mpc)"/></linearGradient></defs>'
+    '<path d="M38 22C30 8 6 6 6 22s24 14 32 0 32-16 32 0-24 14-32 0z" fill="none" stroke="url(#lg)" '
+    'stroke-width="7" stroke-linecap="round"/></svg>')
+THEME_ICONS = NotStr(
+    '<svg class="icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" '
+    'stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>'
+    '<svg class="icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" '
+    'stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4'
+    'M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>')
+
+
+def _page(title, *content, active=None):
+    """Whole page: header with the menu and the theme button, content and footer."""
+    links = [A(text, href=href, aria_current="page" if key == active else None) for key, text, href in NAV]
     return (Title(f"{title} · Plataforma MPC + LQR"),
-            Style(CSS),
-            Main(Header(Nav(Ul(Li(Strong("Plataforma de experimentación MPC + LQR"))),
-                            Ul(Li(A("Nuevo experimento", href="/")),
-                               Li(A("Historial", href="/experiments")),
-                               Li(A("Ayuda", href="/help")),
-                               Li(A("API", href="/docs"))))),
-                 *content,
-                 Footer(Small("Simulación en MuJoCo · ",
-                              A("Repositorio", href="https://github.com/Erik-Dani/AutonomousVehicleCascadeControl-MPC-LQR"),
-                              f" · v{settings.VERSION}")),
-                 cls="container"))
+            A("Saltar al contenido", href="#contenido", cls="skip-link"),
+            Header(Div(A(LOGO, Span("Plataforma MPC + LQR", Small("Experimentos de control en MuJoCo")),
+                         href="/", cls="brand", aria_label="Inicio: Plataforma MPC + LQR"),
+                       Nav(*links, cls="nav-links", aria_label="Menú principal"),
+                       Button(THEME_ICONS, id="theme-toggle", type="button", cls="theme-toggle",
+                              aria_label="Cambiar tema", aria_pressed="false"),
+                       cls="bar"),
+                   cls="site-header"),
+            Main(*content, id="contenido", cls="page", tabindex="-1"),
+            Footer(Div(Span("Universidad de Antioquia · Simulación en MuJoCo · ", f"v{settings.VERSION}"),
+                       Span(A("Repositorio", href=REPO), " · ", A("Documentación de la API", href="/docs"),
+                            " · ", A("Ayuda", href="/help")),
+                       cls="bar"),
+                   cls="site-footer"))
+
+
+def _head(title, text=None, eyebrow=None, extra=None):
+    """Heading block of an inner page."""
+    return Div(P(eyebrow, cls="eyebrow") if eyebrow else None, H1(title), P(text) if text else None, extra,
+               cls="page-head reveal")
 
 
 # ------------------------------------------------------------------------------
@@ -251,45 +254,88 @@ def _fields(controller, scenario, shape="figure_eight", values=None):
     parts.append(Small("Los valores mostrados son los de la configuración base ",
                        Code(settings.config_file(controller, scenario)),
                        ". Los demás parámetros (y cualquier otro por medio de la API) "
-                       "conservan su valor por defecto. Pase el ratón sobre un parámetro para ver "
-                       "qué hace."))
+                       "conservan su valor por defecto.", cls="muted"))
     return Div(*parts, id="fields")
+
+
+def _choice(name, value, checked, title, text=None, extra=None, dot=None):
+    """Radio button drawn as a card (accessible: a real input inside its label)."""
+    return Label(Input(type="radio", name=name, value=value, checked=checked),
+                 Span(Span(Span(cls=f"dot dot-{dot}") if dot else None, Strong(title), cls="choice-title"),
+                      Small(text) if text else None, extra, cls="choice-body"),
+                 cls="choice")
+
+
+def _shape_icons():
+    """Small drawing of each course (computed once)."""
+    if not _SHAPE_ICONS:
+        track = load_config(settings.config_file("cascade", "nominal"))["track"]
+        for key in SHAPES:
+            _SHAPE_ICONS[key] = _track_svg(build_track(**{**track, "shape": key, "num_points": 300}),
+                                           SHAPES[key], cls="choice-track", size=(120, 64), marker=False)
+    return _SHAPE_ICONS
+
+
+_SHAPE_ICONS = {}
 
 
 def _form(controller="cascade", scenario="nominal", time=60.0, seed=0, label="", values=None, error=None,
           shape="figure_eight", video=False):
-    swap = dict(hx_get="/form-fields", hx_target="#fields", hx_swap="outerHTML",
-                hx_include="[name=controller],[name=scenario],[name=shape]")
     tip = {name: what for name, what, _ in helptext.GENERAL}
+    icons = _shape_icons()
+    swap = dict(hx_get="/form-fields", hx_target="#fields", hx_swap="outerHTML", hx_trigger="change",
+                hx_include="[name=controller],[name=scenario],[name=shape]")
     return Form(
-        P(error, cls="error") if error else None,
-        P(Small("¿Primera vez? La ", A("Ayuda", href="/help", target="_blank"),
-                " explica qué hace cada opción y cada parámetro.")),
-        Grid(Label("Controlador", Select(*[Option(v, value=k, selected=k == controller)
-                                           for k, v in CONTROLLERS.items()], name="controller", **swap),
-                   title=tip["Controlador"]),
-             Label("Escenario", Select(*[Option(v, value=k, selected=k == scenario)
-                                         for k, v in SCENARIOS.items()], name="scenario", **swap),
-                   title=tip["Escenario"]),
-             Label("Pista", Select(*[Option(v, value=k, selected=k == shape)
-                                     for k, v in SHAPES.items()], name="shape", **swap),
-                   title=tip["Pista"])),
-        Grid(Label(f"Tiempo simulado [s] (máx. {settings.MAX_TIME:g}; una vuelta tarda de 8 a 35 s según la pista)",
-                   Input(name="time", type="number", value=f"{time:g}", min="1",
-                         max=f"{settings.MAX_TIME:g}", step="any", required=True),
-                   title=tip["Tiempo simulado"]),
-             Label("Semilla (solo influye en el gemelo digital)",
-                   Input(name="seed", type="number", value=str(seed), min="0", step="1", required=True),
-                   title=tip["Semilla"]),
-             Label("Etiqueta (opcional)", Input(name="label", value=label or "", maxlength="80",
-                                                placeholder="p. ej. Qi = 80"),
-                   title=tip["Etiqueta"])),
-        _fields(controller, scenario, shape, values),
-        Label(Input(type="checkbox", name="video", role="switch", checked=video),
-              f" Grabar video de la simulación en MuJoCo (tarda más; máximo {settings.MAX_VIDEO_TIME:g} s simulados)",
-              title=tip["Video"]),
-        Button("Lanzar experimento", type="submit"),
-        method="post", action="/experiments")
+        Div(Strong("No se pudo lanzar. "), error.removeprefix("No se pudo lanzar: "), cls="form-error",
+            role="alert") if error else None,
+        Section(H2(Span("1", cls="n"), "Controlador, escenario y pista",
+                   A("¿Cuál elegir?", href="/help#opciones", target="_blank", cls="help-link")),
+                Fieldset(Legend("Controlador", cls="visually-hidden"),
+                         Div(*[_choice("controller", k, k == controller, v, helptext.CONTROLLER_INFO[k]["short"],
+                                       dot=k) for k, v in CONTROLLERS.items()], cls="choice-grid"),
+                         title=tip["Controlador"], cls="plain"),
+                Fieldset(Legend("Escenario"),
+                         Div(*[_choice("scenario", k, k == scenario, v.split(" (")[0], helptext.SCENARIO_INFO[k])
+                               for k, v in SCENARIOS.items()], cls="choice-grid two"),
+                         title=tip["Escenario"], cls="plain"),
+                Fieldset(Legend("Pista"),
+                         Div(*[_choice("shape", k, k == shape, v, extra=icons[k]) for k, v in SHAPES.items()],
+                             cls="choice-grid shapes"),
+                         title=tip["Pista"], cls="plain"),
+                cls="form-section", **swap),
+        Section(H2(Span("2", cls="n"), "Duración y repetición"),
+                Div(Label(f"Tiempo simulado [s]",
+                          Input(name="time", type="number", value=f"{time:g}", min="1",
+                                max=f"{settings.MAX_TIME:g}", step="any", required=True,
+                                aria_describedby="time-hint"),
+                          Small(f"Máximo {settings.MAX_TIME:g} s. Una vuelta tarda de 8 a 35 s según la pista.",
+                                id="time-hint"),
+                          title=tip["Tiempo simulado"]),
+                    Label("Semilla",
+                          Input(name="seed", type="number", value=str(seed), min="0", step="1", required=True,
+                                aria_describedby="seed-hint"),
+                          Small("Solo influye en el gemelo digital.", id="seed-hint"),
+                          title=tip["Semilla"]),
+                    Label("Etiqueta (opcional)",
+                          Input(name="label", value=label or "", maxlength="80", placeholder="p. ej. Qi = 80"),
+                          Small("Para reconocerlo en el historial."),
+                          title=tip["Etiqueta"]),
+                    cls="fields"),
+                Label(Input(type="checkbox", name="video", role="switch", checked=video),
+                      f" Grabar video de la simulación en MuJoCo (tarda más; máximo {settings.MAX_VIDEO_TIME:g} s "
+                      "simulados)", title=tip["Video"], cls="switch"),
+                cls="form-section"),
+        Section(H2(Span("3", cls="n"), "Parámetros"),
+                P(Small("Pase el ratón sobre un parámetro para ver qué hace y qué valores se permiten. La ",
+                        A("Ayuda", href="/help", target="_blank"), " lo explica con más detalle.")),
+                _fields(controller, scenario, shape, values),
+                cls="form-section"),
+        Div(Small("El experimento entra a la cola y la página muestra el avance."),
+            Button(NotStr('<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">'
+                          '<path d="M8 5v14l11-7z"/></svg>'), "Lanzar experimento", type="submit",
+                   cls="btn btn-primary"),
+            cls="submit-bar"),
+        method="post", action="/experiments", cls="experiment-form")
 
 
 def _request_from_form(form):
@@ -362,19 +408,20 @@ def _flatten(d, prefix=""):
 def _status_block(jobs, job_id, local=False):
     s = jobs.get(job_id)
     state = s["state"]
-    head = H3(Span(STATES.get(state, state), cls=f"state-{state}"))
+    head = H3(_pill(state), cls="status-title")
     if state in ("queued", "running"):
         pct = int(round(100 * s.get("progress", 0)))
         info = (f"Esperando turno (hay {s['queue_position']} antes)" if state == "queued" and s.get("queue_position")
                 else "Esperando turno" if state == "queued"
                 else "Guardando el video..." if s.get("video") and pct >= 100 and not s.get("video_error")
                 else f"{pct} % del tiempo simulado" + (" (grabando el video)" if s.get("video") and not s.get("video_error") else ""))
-        return Article(head, Progress(value=str(pct), max="100"), P(info),
-                       id="status", hx_get=f"/experiments/{job_id}/status",
+        return Article(head, Progress(value=str(pct), max="100", aria_label="Avance de la simulación"),
+                       P(info, aria_live="polite"), id="status", hx_get=f"/experiments/{job_id}/status",
                        hx_trigger="every 2s", hx_swap="outerHTML")
     if state == "error":
         return Article(head, P(s.get("error", "error desconocido"), cls="error"),
-                       P(A("Volver a intentarlo con estos parámetros", href=f"/?from={job_id}")), id="status")
+                       P(A("Volver a intentarlo con estos parámetros", href=f"/new?from={job_id}",
+                           cls="btn btn-ghost btn-sm")), id="status")
 
     summary = s.get("summary", {})
     warn = None
@@ -391,27 +438,50 @@ def _status_block(jobs, job_id, local=False):
     for key, label, fmt in SUMMARY:
         v = summary.get(key)
         rows.append(Tr(Td(label), Td("—" if v is None else fmt.format(v))))
-    files = [A(name, href=f"/api/experiments/{job_id}/files/{name}", role="button", cls="outline secondary")
-             for name in ("timeseries.csv", "summary.json", "config.yaml")]
+
+    def tile(key, label, unit, hint):
+        v = summary.get(key)
+        fmt = next(f for k, _, f in SUMMARY if k == key)
+        return Div(P(label, cls="label"), P("—" if v is None else fmt.format(v), Small(unit) if unit else None,
+                                            cls="value"), P(hint, cls="hint"), cls="stat")
+    first = (tile("mean_lap_rms_cm", "RMS medio por vuelta", "cm", "Error lateral típico; menor es mejor")
+             if summary.get("mean_lap_rms_cm") is not None else
+             tile("rms_cm", "RMS de toda la corrida", "cm", "No se completó una vuelta; menor es mejor"))
+    tiles = Div(first,
+                tile("max_abs_error_cm", "Error lateral máximo", "cm", "El peor instante de la corrida"),
+                tile("laps", "Vueltas completas", None, "Vueltas usadas para el RMS"),
+                tile("mean_speed", "Velocidad media", "m/s", "Promedio de toda la corrida"),
+                cls="grid-4 stats")
+    icon = NotStr('<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" '
+                  'stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m0 0l-4-4m4 4l4-4M5 21h14"/></svg>')
+    files = [A(icon, name, href=f"/api/experiments/{job_id}/files/{name}", cls="btn btn-ghost btn-sm",
+               download=name) for name in ("timeseries.csv", "summary.json", "config.yaml")]
     cfg_path = jobs.file(job_id, "config.yaml")
     with open(cfg_path, encoding="utf-8") as f:
         cfg_text = f.read()
     return Div(
-        Article(head, warn, P(f"Duración de la simulación: {s.get('duration_s', 0):.1f} s de cómputo."),
-                Grid(Table(Tbody(*rows), cls="summary"),
-                     Div(P(Strong("Descargas")), *[Div(a, style="margin-bottom:.5rem") for a in files],
-                         P(A("Repetir con otros parámetros", href=f"/?from={job_id}")),
-                         P(A("¿Cómo leer estos resultados?", href="/help#resultados", target="_blank"))))),
-        _video_block(jobs, job_id, s, local),
-        Article(H3("Gráficas"), Img(src=f"/api/experiments/{job_id}/files/plot.svg",
-                                    alt="Trayectoria, error lateral y velocidad")),
-        Details(Summary("Configuración completa usada"), Pre(cfg_text)),
+        Div(head, Span(f"{s.get('duration_s', 0):.1f} s de cómputo", cls="chip"), cls="status-line"),
+        warn,
+        tiles,
+        Div(Article(H3("Simulación en MuJoCo"), *_video_block(jobs, job_id, s, local), cls="video-card"),
+            Article(H3("Todos los resultados"), Div(Table(Tbody(*rows), cls="summary"), cls="overflow-auto"),
+                    A("¿Cómo leer estos resultados?", href="/help#resultados", target="_blank",
+                      cls="help-link"), cls="summary-card"),
+            cls="result-grid"),
+        Article(H3("Gráficas"), Img(src=f"/api/experiments/{job_id}/files/plot.svg", loading="lazy",
+                                    alt="Trayectoria, error lateral y velocidad"), cls="plot"),
+        Article(H3("Descargas y siguiente paso"),
+                Div(*files, cls="downloads"),
+                Div(A("Repetir con otros parámetros", href=f"/new?from={job_id}", cls="btn btn-primary"),
+                    A("Ver el historial", href="/experiments", cls="btn btn-ghost"), cls="btn-row",
+                    style="margin-top:var(--space-4)")),
+        Details(Summary("Configuración completa usada"), Pre(cfg_text), cls="card"),
         id="status")
 
 
 def _video_block(jobs, job_id, s, local):
     """Video of the run (if recorded) and button to open the MuJoCo viewer (local only)."""
-    parts = [H3("Simulación en MuJoCo")]
+    parts = []
     found = None
     for name in (settings.VIDEO, settings.VIDEO_GIF):
         try:
@@ -422,7 +492,7 @@ def _video_block(jobs, job_id, s, local):
             pass
     if found:
         url = f"/api/experiments/{job_id}/files/{found}"
-        media = (Video(src=url, controls=True, preload="metadata", playsinline=True) if found.endswith(".mp4")
+        media = (Video(src=url, controls=True, preload="metadata", playsinline=True, muted=True) if found.endswith(".mp4")
                  else Img(src=url, alt="Animación de la simulación en MuJoCo"))
         parts += [Div(media, cls="video-box"),
                   P(Small("Video en tiempo real: vista 3D de MuJoCo a la izquierda y el camino visto desde "
@@ -438,13 +508,13 @@ def _video_block(jobs, job_id, s, local):
                                  "). El experimento se hizo sin video; el botón del visor sigue disponible.")))
         else:
             parts.append(P(Small("Este experimento se lanzó sin video. Para verlo, use ",
-                                 A("Repetir con otros parámetros", href=f"/?from={job_id}"),
+                                 A("Repetir con otros parámetros", href=f"/new?from={job_id}"),
                                  " y marque «Grabar video».")))
     if local:
-        parts += [Button("Abrir en el visor de MuJoCo", cls="secondary", hx_post=f"/experiments/{job_id}/viewer",
+        parts += [Button("Abrir en el visor de MuJoCo", cls="btn btn-ghost", type="button", hx_post=f"/experiments/{job_id}/viewer",
                          hx_target=f"#viewer-{job_id}", hx_swap="innerHTML"),
                   Div(id=f"viewer-{job_id}", cls="viewer-msg")]
-    return Article(*parts)
+    return parts
 
 
 # ------------------------------------------------------------------------------
@@ -467,21 +537,25 @@ def _help_card(label, key, default, text, rng=None):
         P(Strong("Consejo: "), text["tip"], cls="tip") if text.get("tip") else None)
 
 
-def _track_svg(path, label):
-    """Small drawing of a course (inline SVG, start point and direction of travel marked)."""
-    w, h, pad = 260, 170, 12
+def _track_points(path, w, h, pad):
+    """Course points scaled to an SVG box of w x h (y axis upwards)."""
     (x0, y0), (x1, y1) = path.min(axis=0), path.max(axis=0)
     k = min((w - 2 * pad) / (x1 - x0), (h - 2 * pad) / (y1 - y0))
     ox, oy = (w - k * (x1 - x0)) / 2, (h - k * (y1 - y0)) / 2
-    pts = [(ox + k * (x - x0), h - (oy + k * (y - y0))) for x, y in path]
+    return [(ox + k * (x - x0), h - (oy + k * (y - y0))) for x, y in path]
+
+
+def _track_svg(path, label, cls="track-preview", size=(260, 170), marker=True):
+    """Small drawing of a course (inline SVG, start point and direction of travel marked)."""
+    w, h = size
+    pts = _track_points(path, w, h, max(6, w // 20))
     line = " ".join(f"{x:.1f},{y:.1f}" for x, y in pts + pts[:1])
     (sx, sy), (nx, ny) = pts[0], pts[min(6, len(pts) - 1)]
+    start = (f'<circle class="track-start" cx="{sx:.1f}" cy="{sy:.1f}" r="5"/>'
+             f'<line class="track-dir" x1="{sx:.1f}" y1="{sy:.1f}" x2="{nx:.1f}" y2="{ny:.1f}"/>' if marker else "")
     return NotStr(
-        f'<svg class="track-preview" viewBox="0 0 {w} {h}" role="img" aria-label="{label}">'
-        f'<polyline points="{line}" fill="none" stroke="#1baf7a" stroke-width="2.5" stroke-linejoin="round"/>'
-        f'<circle cx="{sx:.1f}" cy="{sy:.1f}" r="5" fill="#eb6834"/>'
-        f'<line x1="{sx:.1f}" y1="{sy:.1f}" x2="{nx:.1f}" y2="{ny:.1f}" stroke="#eb6834" stroke-width="2.5"/>'
-        "</svg>")
+        f'<svg class="{cls}" viewBox="0 0 {w} {h}" role="img" aria-label="Pista: {label}">'
+        f'<polyline class="track-line" points="{line}"/>{start}</svg>')
 
 
 def _help_page(controller):
@@ -491,18 +565,18 @@ def _help_page(controller):
     sections = [("empezar", "Cómo empezar"), ("opciones", "Opciones del experimento"), ("pista", "Pistas"),
                 ("parametros", "Parámetros del controlador"), ("gemelo", "Gemelo digital"),
                 ("resultados", "Resultados"), ("herramientas", "Herramientas"), ("consejos", "Consejos")]
-    selector = Div(*[A(name, href=f"/help?controller={key}#parametros", role="button",
-                       cls=None if key == controller else "outline")
+    selector = Div(*[A(Span(cls=f"dot dot-{key}"), name, href=f"/help?controller={key}#parametros",
+                       cls="btn btn-sm " + ("btn-primary" if key == controller else "btn-ghost"),
+                       aria_current="true" if key == controller else None)
                      for key, name in CONTROLLERS.items()], cls="selector")
     return _page(
         "Ayuda",
-        H1("Ayuda"),
-        P("Esta página explica qué hace cada opción del simulador y cada parámetro de los "
-          "controladores. Los parámetros cambian según el controlador elegido."),
-        Nav(*[A(title, href=f"#{key}") for key, title in sections], cls="help-toc"),
+        _head("Ayuda", "Qué hace cada opción del simulador y cada parámetro de los controladores. Los "
+              "parámetros cambian según el controlador elegido.", eyebrow="Guía"),
+        Nav(*[A(title, href=f"#{key}") for key, title in sections], cls="help-toc", aria_label="Secciones de la ayuda"),
 
         Div(H2("Cómo empezar"),
-            Ol(Li("En ", A("Nuevo experimento", href="/"), ", elija el controlador y el escenario."),
+            Ol(Li("En ", A("Nuevo experimento", href="/new"), ", elija el controlador y el escenario."),
                Li("Escriba el tiempo simulado (60 s permite ver al menos una vuelta) y, si quiere, "
                   "cambie algún parámetro."),
                Li("Pulse ", Strong("Lanzar experimento"), " y espere a que termine."),
@@ -560,16 +634,145 @@ def _help_page(controller):
               "pequeño, mejor."),
             Div(Table(Thead(Tr(Th("Resultado"), Th("Qué significa"))),
                       Tbody(*[Tr(Td(summary_labels[key]), Td(text)) for key, text in helptext.RESULTS])),
-                cls="overflow-auto"),
+                cls="table-wrap"),
             id="resultados", cls="help-section"),
 
         Div(H2("Herramientas"),
             Div(Table(Tbody(*[Tr(Td(Strong(name)), Td(text)) for name, text in helptext.TOOLS])),
-                cls="overflow-auto"),
+                cls="table-wrap"),
             id="herramientas", cls="help-section"),
 
         Div(H2("Consejos"), Ul(*[Li(t) for t in helptext.TIPS]), id="consejos", cls="help-section"),
     )
+
+
+# ------------------------------------------------------------------------------
+# home page
+# ------------------------------------------------------------------------------
+# mean RMS per lap in the ideal scenario on the figure eight (README, "Resultados"); each controller
+# uses its own configuration (course size, speed profile, torque limits), see doc/5_results.md
+KEY_RESULTS = {"lqr": ("0.18", "cm", "RMS por vuelta, escenario ideal"),
+               "mpc": ("2.05", "cm", "RMS por vuelta, escenario ideal"),
+               "cascade": ("1.37", "cm", "RMS por vuelta, escenario ideal")}
+HOME_ORDER = ("lqr", "mpc", "cascade")
+
+
+def _hero_svg():
+    """Figure eight with the three controllers driving on it (SVG animation, paused with reduced motion)."""
+    track = load_config(settings.config_file("cascade", "nominal"))["track"]
+    w, h = 520, 300
+    pts = _track_points(build_track(**{**track, "num_points": 240}), w, h, 34)
+    d = "M" + " L".join(f"{x:.1f},{y:.1f}" for x, y in pts) + " Z"
+    cars = []
+    for i, key in enumerate(HOME_ORDER):
+        cars.append(
+            f'<g class="car"><rect x="-11" y="-6.5" width="22" height="13" rx="4" fill="var(--color-{key})" '
+            f'stroke="var(--color-surface)" stroke-width="2"/><rect x="4" y="-4" width="4" height="8" rx="1.5" '
+            f'fill="var(--color-surface)" opacity=".85"/>'
+            f'<animateMotion dur="14s" repeatCount="indefinite" rotate="auto" begin="-{i * 14 / 3:.2f}s">'
+            f'<mpath href="#hero-track"/></animateMotion></g>')
+    return NotStr(
+        f'<svg viewBox="0 0 {w} {h}" role="img" aria-labelledby="hero-svg-title">'
+        f'<title id="hero-svg-title">Pista en forma de ocho con los tres controladores recorriéndola</title>'
+        f'<path id="hero-track" class="track" d="{d}"/><path class="track-center" d="{d}"/>'
+        + "".join(cars) + "</svg>")
+
+
+def _controller_card(key, i):
+    info = helptext.CONTROLLER_INFO[key]
+    value, unit, what = KEY_RESULTS[key]
+    return Article(
+        Div(Video(Source(src=f"/static/media/{key}.mp4", type="video/mp4"), poster=f"/static/media/{key}.jpg",
+                  muted=True, loop=True, autoplay=True, playsinline=True, preload="none",
+                  aria_label=f"Simulación en MuJoCo del controlador {CONTROLLERS[key]}"),
+            Span(Span(cls=f"dot dot-{key}"), info["tag"], cls="chip badge"), cls="media"),
+        Div(H3(CONTROLLERS[key]), P(Strong(info["short"])), P(info["long"]),
+            Div(Strong(value, Small(f" {unit}") if unit else None, cls="num"), Span(what), cls="metric"),
+            A("Probar este controlador", href=f"/new?controller={key}", cls="btn btn-ghost btn-sm"),
+            cls="body"),
+        cls=f"ctrl-card accent-top accent-{key} reveal reveal-{i + 2}")
+
+
+def _home(jobs):
+    nominal = load_config(settings.config_file("cascade", "nominal"))
+    recent = jobs.list()[:4]
+    rows = [A(Span(Span(cls=f"dot dot-{r.get('controller')}"), Strong(r.get("label") or r["id"]), cls="who"),
+              Span(CONTROLLERS.get(r.get("controller"), ""), " · ", SHAPES.get(r.get("shape", "figure_eight"), ""),
+                   cls="muted"),
+              _pill(r["state"]), href=f"/experiments/{r['id']}", cls="recent-row") for r in recent]
+    hero = Section(
+        Div(Div(P("Universidad de Antioquia · Control de vehículos autónomos", cls="eyebrow"),
+                H1("Experimente con ", Span("LQR, MPC y la cascada", cls="gradient-text"), " en un carrito autónomo"),
+                P("Una plataforma para lanzar simulaciones en MuJoCo desde el navegador: elija un controlador, "
+                  "una pista y un escenario, cambie sus parámetros y compare el error de seguimiento, la "
+                  "velocidad y el video de cada corrida.", cls="lead"),
+                Div(A(NotStr('<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">'
+                             '<path d="M8 5v14l11-7z"/></svg>'), "Lanzar un experimento", href="/new",
+                      cls="btn btn-primary"),
+                    A("Cómo funciona", href="#como-funciona", cls="btn btn-ghost"),
+                    cls="btn-row"),
+                cls="reveal"),
+            Figure(_hero_svg(),
+                   Figcaption(*[Span(Span(cls=f"dot dot-{k}"), CONTROLLERS[k], cls="chip") for k in HOME_ORDER],
+                              cls="legend"),
+                   cls="hero-visual reveal reveal-2"),
+            cls="hero-grid"),
+        cls="hero")
+    numbers = Div(
+        Div(P("Controladores", cls="label"), P("3", cls="value"), P("LQR, MPC y cascada MPC + LQR", cls="hint"),
+            cls="stat"),
+        Div(P("Pistas", cls="label"), P("3", cls="value"), P("Ocho, circunferencia y óvalo con ondas", cls="hint"),
+            cls="stat"),
+        Div(P("Escenarios", cls="label"), P("2", cls="value"), P("Ideal y gemelo digital con sensores reales",
+                                                                 cls="hint"), cls="stat"),
+        Div(P("Mejor RMS por vuelta", cls="label"), P("0.18", Small("cm"), cls="value"),
+            P("LQR en el escenario ideal", cls="hint"), cls="stat"),
+        cls="grid-4 reveal reveal-3")
+    controllers = Section(
+        Div(Div(H2("Tres controladores"),
+                P("Los tres siguen el mismo camino con el mismo carrito simulado. Cada uno tiene su propia "
+                  "configuración, así que conviene leer la ", A("discusión de resultados",
+                  href=f"{REPO}/blob/main/doc/es/5_resultados.md"), " antes de comparar los números.")),
+            cls="section-head"),
+        Div(*[_controller_card(k, i) for i, k in enumerate(HOME_ORDER)], cls="grid-3"),
+        cls="section", id="controladores")
+    courses = Section(
+        Div(Div(H2("Tres pistas"),
+                P("Todas son circuitos cerrados, así que en todas se mide el error por vuelta. El punto "
+                  "naranja marca la salida y la dirección de recorrido.")),
+            A("Ver los parámetros de las pistas", href="/help#pista", cls="btn btn-ghost btn-sm"),
+            cls="section-head"),
+        Div(*[Article(_track_svg(build_track(**{**nominal["track"], "shape": key, "num_points": 400}), t["name"]),
+                      H3(t["name"]), P(t["what"]), P(Strong("Pone a prueba: "), t["tests"], cls="tip"),
+                      cls="course-card")
+              for key, t in helptext.SHAPES.items()], cls="grid-3"),
+        cls="section", id="pistas")
+    steps = Section(
+        Div(Div(H2("Cómo funciona"), P("Del formulario al resultado en cuatro pasos; no hace falta instalar "
+                                        "nada en el navegador.")), cls="section-head"),
+        Div(Div(H3("Elija"), P("Controlador, escenario (ideal o gemelo digital) y pista."), cls="step"),
+            Div(H3("Ajuste"), P("Cambie los parámetros que quiera comparar; los rangos permitidos se "
+                                "comprueban antes de lanzar."), cls="step"),
+            Div(H3("Lance"), P("El experimento entra a una cola y la página muestra el avance de la "
+                               "simulación."), cls="step"),
+            Div(H3("Analice"), P("Error por vuelta, gráficas, video de MuJoCo y los datos en CSV para "
+                                 "seguir trabajando."), cls="step"),
+            cls="steps"),
+        cls="section", id="como-funciona")
+    history = Section(
+        Div(Div(H2("Experimentos recientes")),
+            A("Ver todo el historial", href="/experiments", cls="btn btn-ghost btn-sm"), cls="section-head"),
+        Div(*rows, cls="recent card") if rows else
+        Div(P("Todavía no hay experimentos. El primero tarda menos de un minuto con los valores por defecto."),
+            A("Lanzar el primero", href="/new", cls="btn btn-primary"), cls="card empty"),
+        cls="section")
+    cta = Section(Div(H2("¿Listo para probar?"),
+                      P("La cascada con el escenario ideal es un buen punto de partida; después cambie un parámetro "
+                        "a la vez y compare en el historial."),
+                      Div(A("Lanzar un experimento", href="/new", cls="btn btn-primary"),
+                          A("Leer la ayuda", href="/help", cls="btn btn-ghost"), cls="btn-row"),
+                      cls="cta"), cls="section")
+    return _page("Inicio", hero, numbers, controllers, courses, steps, history, cta, active="home")
 
 
 # ------------------------------------------------------------------------------
@@ -582,30 +785,52 @@ def create_ui(jobs):
                    secret_key=os.environ.get("PLATFORM_SECRET", "plataforma-mpc-lqr"),
                    hdrs=(Meta(charset="utf-8"),
                          Meta(name="viewport", content="width=device-width, initial-scale=1"),
+                         Meta(name="color-scheme", content="light dark"),
+                         Meta(name="description", content="Plataforma de experimentación con controladores "
+                              "LQR, MPC y cascada MPC + LQR para un vehículo autónomo simulado en MuJoCo."),
+                         Link(rel="icon", href="/static/favicon.svg", type="image/svg+xml"),
+                         Link(rel="preload", href="/static/fonts/inter-latin-wght-normal.woff2", **{"as": "font"},
+                              type="font/woff2", crossorigin=""),
                          Link(rel="stylesheet", href="/static/pico.min.css"),
-                         Script(src="/static/htmx.min.js")))
+                         Link(rel="stylesheet", href="/static/theme.css"),
+                         Script(src="/static/theme.js"),          # before the body: no flash of the other theme
+                         Script(src="/static/htmx.min.js", defer=True)))
     app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 
     @app.get("/")
+    def home(req):
+        src = req.query_params.get("from")
+        if src:                                   # old links: /?from=<id> now lives in /new
+            return RedirectResponse(f"/new?from={quote(src)}", status_code=307)
+        return _home(jobs)
+
+    @app.get("/new")
     def new_experiment(req):
         src = req.query_params.get("from")
+        head = _head("Nuevo experimento", "Elija el controlador y la pista, ajuste los parámetros y lance la "
+                     "simulación. El resultado queda guardado en el historial con todos sus archivos.",
+                     eyebrow="Experimento")
         if src:
             try:
                 with open(os.path.join(jobs._dir(src), "request.json"), encoding="utf-8") as f:
                     r = json.load(f)
                 track = r.get("track", {})
                 values = _flatten({"track": track, "params": r["params"], "uncertainty": r["uncertainty"]})
-                return _page("Nuevo experimento", H1("Nuevo experimento"),
-                             P("Copia del experimento ", A(src, href=f"/experiments/{src}"), "."),
+                return _page("Nuevo experimento",
+                             _head("Nuevo experimento", None, eyebrow="Experimento",
+                                   extra=P("Copia del experimento ", A(src, href=f"/experiments/{src}"),
+                                           ": cambie lo que quiera comparar y vuelva a lanzarlo.")),
                              _form(r["controller"], r["scenario"], r["time"], r["seed"],
                                    r.get("label") or "", values, shape=track.get("shape", "figure_eight"),
-                                   video=r.get("video", False)))
+                                   video=r.get("video", False)),
+                             active="new")
             except (KeyError, OSError, ValueError):
                 pass
-        return _page("Nuevo experimento", H1("Nuevo experimento"),
-                     P("Se elige el controlador y el escenario, se ajustan los parámetros y se lanza la "
-                       "simulación. El resultado queda guardado en el historial con todos sus archivos."),
-                     _form())
+        q = req.query_params
+        controller = q.get("controller") if q.get("controller") in FIELDS else "cascade"
+        scenario = q.get("scenario") if q.get("scenario") in settings.SCENARIOS else "nominal"
+        shape = q.get("shape") if q.get("shape") in SHAPES else "figure_eight"
+        return _page("Nuevo experimento", head, _form(controller, scenario, shape=shape), active="new")
 
     @app.get("/form-fields")
     def form_fields(controller: str = "cascade", scenario: str = "nominal", shape: str = "figure_eight",
@@ -636,10 +861,11 @@ def create_ui(jobs):
                     return kind(float(form.get(key) or default))
                 except ValueError:
                     return default
-            return _page("Nuevo experimento", H1("Nuevo experimento"),
+            return _page("Nuevo experimento", _head("Nuevo experimento", eyebrow="Experimento"),
                          _form(c, s, number("time", 60.0), number("seed", 0, int), form.get("label", ""),
                                values, error=f"No se pudo lanzar: {msg}", shape=shape,
-                               video=form.get("video") in ("on", "true", "1")))
+                               video=form.get("video") in ("on", "true", "1")),
+                         active="new")
         return RedirectResponse(f"/experiments/{status['id']}", status_code=303)
 
     @app.get("/experiments")
@@ -647,29 +873,49 @@ def create_ui(jobs):
         rows = []
         for s in jobs.list():
             rms = (s.get("summary") or {}).get("rms_cm")
-            rows.append(Tr(Td(A(s["id"], href=f"/experiments/{s['id']}")), Td(s.get("label") or ""),
-                           Td(CONTROLLERS.get(s.get("controller"), "")),
+            c = s.get("controller")
+            rows.append(Tr(Td(A(s.get("label") or s["id"], href=f"/experiments/{s['id']}"),
+                              Small(s["id"], cls="muted id") if s.get("label") else None),
+                           Td(Span(Span(cls=f"dot dot-{c}"), CONTROLLERS.get(c, ""), cls="who")),
                            Td(SCENARIOS.get(s.get("scenario"), "").split(" (")[0]),
                            Td(SHAPES.get(s.get("shape", "figure_eight"), "")),
-                           Td(f"{s.get('time', 0):g}"), Td(str(s.get("seed", ""))),
-                           Td(Span(STATES.get(s["state"], s["state"]), cls=f"state-{s['state']}")),
-                           Td("—" if rms is None else f"{rms:.3f}"), Td(_when(s.get("created")))))
-        table = (Table(Thead(Tr(*[Th(h) for h in ("Id", "Etiqueta", "Controlador", "Escenario", "Pista", "t [s]",
+                           Td(f"{s.get('time', 0):g}", cls="num"), Td(str(s.get("seed", "")), cls="num"),
+                           Td(_pill(s["state"])),
+                           Td("—" if rms is None else f"{rms:.3f}", cls="num"),
+                           Td(_when(s.get("created")), cls="muted nowrap")))
+        new = A("Nuevo experimento", href="/new", cls="btn btn-primary")
+        if rows:
+            body = Div(Table(Thead(Tr(*[Th(h, cls="num" if h in ("t [s]", "Semilla", "RMS [cm]") else None)
+                                        for h in ("Experimento", "Controlador", "Escenario", "Pista", "t [s]",
                                                   "Semilla", "Estado", "RMS [cm]", "Creado")])),
-                       Tbody(*rows)) if rows else P("Todavía no hay experimentos."))
-        return _page("Historial", H1("Historial de experimentos"), Div(table, cls="overflow-auto"))
+                             Tbody(*rows)), cls="table-wrap reveal reveal-2")
+        else:
+            body = Div(H3("Todavía no hay experimentos"),
+                       P("Lance el primero: tarda menos de un minuto con los valores por defecto."), new,
+                       cls="card empty")
+        return _page("Historial",
+                     _head("Historial de experimentos", "Todos los experimentos lanzados desde esta página o "
+                           "por medio de la API, del más reciente al más antiguo.", eyebrow="Resultados",
+                           extra=Div(new, cls="btn-row") if rows else None),
+                     body, active="history")
 
     @app.get("/experiments/{job_id}")
     def experiment(req, job_id: str):
         try:
             s = jobs.get(job_id)
         except KeyError:
-            return _page("No encontrado", H1("Experimento no encontrado"), A("Volver", href="/experiments"))
+            return _page("No encontrado", _head("Experimento no encontrado", "Puede que se haya borrado o que el "
+                                               "enlace esté incompleto."),
+                         A("Volver al historial", href="/experiments", cls="btn btn-ghost"), active="history")
         title = s.get("label") or f"Experimento {job_id}"
-        sub = (f"{CONTROLLERS.get(s['controller'])} · {SCENARIOS.get(s['scenario'])} · "
-               f"pista: {SHAPES.get(s.get('shape', 'figure_eight'), '')} · "
-               f"{s['time']:g} s simulados · semilla {s['seed']} · {_when(s.get('created'))}")
-        return _page(title, H1(title), P(sub), _status_block(jobs, job_id, viewer.available(req)))
+        c = s["controller"]
+        chips = Div(Span(Span(cls=f"dot dot-{c}"), CONTROLLERS.get(c), cls="chip"),
+                    Span(SCENARIOS.get(s["scenario"]), cls="chip"),
+                    Span("Pista: ", SHAPES.get(s.get("shape", "figure_eight"), ""), cls="chip"),
+                    Span(f"{s['time']:g} s simulados", cls="chip"), Span(f"Semilla {s['seed']}", cls="chip"),
+                    Span(_when(s.get("created")), cls="chip"), cls="chips")
+        return _page(title, _head(title, None, eyebrow=Span("Experimento ", Span(job_id, cls="id-plain")), extra=chips),
+                     _status_block(jobs, job_id, viewer.available(req)), active="history")
 
     @app.get("/help")
     def help_page(controller: str = "cascade"):

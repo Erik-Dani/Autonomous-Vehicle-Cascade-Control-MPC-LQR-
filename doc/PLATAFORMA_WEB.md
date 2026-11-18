@@ -36,6 +36,7 @@ Script    ─► API (FastAPI, /api) ────┴─► validación ─► co
 | Aplicación | `app/main.py` | Une la API y la interfaz en una sola aplicación ASGI |
 | API | `app/api.py` | Rutas JSON bajo `/api` |
 | Interfaz | `app/ui.py` | Páginas en español; usa la misma cola que la API |
+| Aspecto | `app/static/theme.css`, `theme.js` | Sistema de diseño: colores por controlador, tema claro y oscuro, fuente Inter local |
 | Ayuda | `app/help.py` | Textos de la página Ayuda y de las descripciones del formulario |
 | Rangos | `app/limits.py` | Valores permitidos de cada parámetro (mínimos comprobados y límites físicos) |
 
@@ -90,18 +91,22 @@ python -m app --host 0.0.0.0 --port 8000
 
 ## 3. Uso desde el navegador
 
-1. **Nuevo experimento** (`/`): se elige el controlador, el escenario (ideal o gemelo digital),
+1. **Inicio** (`/`): portada con los tres controladores (con un video corto de cada uno), las
+   tres pistas, los resultados principales, cómo funciona la plataforma y los últimos experimentos.
+   El botón de la luna o el sol, arriba a la derecha, cambia entre tema claro y oscuro; la elección
+   se recuerda en ese navegador.
+2. **Nuevo experimento** (`/new`): se elige el controlador, el escenario (ideal o gemelo digital),
    la pista (ocho, circunferencia u óvalo con ondas), el tiempo simulado, la semilla y una etiqueta
    opcional. El formulario muestra los parámetros
    principales con sus valores por defecto; al cambiar de controlador o escenario se actualizan.
-2. Al lanzar, la página del experimento muestra la posición en la cola y el progreso.
-3. Al terminar aparecen la tabla de métricas, la figura, las descargas (CSV, JSON, YAML) y la
+3. Al lanzar, la página del experimento muestra la posición en la cola y el progreso.
+4. Al terminar aparecen los indicadores principales (RMS por vuelta, error máximo, vueltas y velocidad media), la tabla de métricas, la figura, las descargas (CSV, JSON, YAML) y la
    configuración completa. *Repetir con otros parámetros* abre el formulario con los mismos valores.
-4. **Historial** (`/experiments`): todos los experimentos, del más reciente al más antiguo.
-5. **Ayuda** (`/help`): qué hace cada opción, cada parámetro (según el controlador elegido), el
+5. **Historial** (`/experiments`): todos los experimentos, del más reciente al más antiguo.
+6. **Ayuda** (`/help`): qué hace cada opción, cada parámetro (según el controlador elegido), el
    gemelo digital y cada resultado. En el formulario, al pasar el ratón sobre un parámetro aparece
    su descripción, y el enlace *¿Qué significa cada parámetro?* abre la ayuda del controlador elegido.
-6. **Ver la simulación en MuJoCo**, de dos maneras:
+7. **Ver la simulación en MuJoCo**, de dos maneras:
    * **Video**: con la casilla *Grabar video de la simulación* del formulario (hasta 60 s simulados),
      la página de resultados muestra un video MP4 en tiempo real con la vista 3D de MuJoCo y el
      camino visto desde arriba. Funciona igual en local y en línea. Si falta la librería
@@ -112,9 +117,13 @@ python -m app --host 0.0.0.0 --port 8000
      cámara con el ratón. La ventana se abre en el computador que corre la plataforma, por eso el
      botón solo aparece cuando el navegador está en ese mismo computador.
 
+![Portada de la plataforma](figures/plataforma_inicio.png)
+
 | Formulario | Resultado |
 |---|---|
 | ![](figures/plataforma_formulario.png) | ![](figures/plataforma_resultado.png) |
+
+Los enlaces antiguos al formulario (`/?from=<id>`) se redirigen a `/new?from=<id>`.
 
 Una vuelta completa tarda unos 12 s con el LQR puro, 23 s con el MPC puro y 31 s con la cascada;
 las métricas por vuelta solo aparecen si la simulación dura al menos una vuelta.
@@ -208,7 +217,7 @@ docker run -p 8000:8000 -v mpc_lqr_data:/data mpc-lqr-platform
 
 El volumen `/data` conserva los experimentos entre reinicios del contenedor. La misma imagen
 sirve para un servidor de la universidad o para un servicio en la nube que ejecute contenedores
-(definiendo `PORT` si el servicio lo exige). htmx y Pico CSS se sirven desde `app/static`, por lo
+(definiendo `PORT` si el servicio lo exige). htmx, Pico CSS, la fuente Inter y los videos de la portada se sirven desde `app/static`, por lo
 que la interfaz no depende de servicios externos.
 
 La imagen incluye OSMesa (OpenGL por software) y define `MUJOCO_GL=osmesa`, así que los videos
