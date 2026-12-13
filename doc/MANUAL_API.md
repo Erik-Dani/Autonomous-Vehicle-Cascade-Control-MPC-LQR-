@@ -315,7 +315,7 @@ mayor que la máxima. La lista completa, con todos los parámetros, está en `GE
 |---|---|---|
 | LQR | `v_target` | ≥ 0.1 |
 | LQR | `eta` | ≥ 0.8 |
-| LQR | `max_torque` | entre 0.002 y 0.098 |
+| LQR | `max_torque` | entre 0.005 y 0.098 |
 | LQR | `lookahead` | ≥ 0.045 |
 | LQR | `Q` | ≥ [0, 0.7, 0, 0] |
 | LQR | `R` | ≥ [0.25, 0.2] |

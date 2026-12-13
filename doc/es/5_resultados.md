@@ -130,7 +130,10 @@ torque deja de saturar y el LQR completa 4 de 5 corridas en el ocho (RMS por vue
 en las válidas) y 5 de 5 en la circunferencia, con 60 s y semillas 0 a 4. En el escenario ideal, el
 mismo ajuste da 0.30 cm en el ocho (frente a 0.18 cm con los valores originales). Las corridas que
 todavía fallan se deben a la deriva de la odometría, que solo se corrige con una medición absoluta
-de la posición. En el óvalo con ondas el ajuste no basta (1 de 4 corridas válidas); ninguna de las
+de la posición. Qué semillas fallan depende del computador: una diferencia en el último decimal
+(otra versión de numpy o scipy, otro sistema operativo) cambia el ruido acumulado, y en una
+comprobación con 10 semillas y 40 s se obtuvieron entre 6 y 7 corridas válidas según la versión.
+En el óvalo con ondas el ajuste no basta (1 de 4 corridas válidas); ninguna de las
 variantes probadas de torque, velocidad y anticipación lo resolvió sin empeorar el ocho. La
 plataforma web usa este ajuste por defecto para el LQR en el gemelo digital.
 

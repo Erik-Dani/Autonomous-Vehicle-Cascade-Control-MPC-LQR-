@@ -26,7 +26,7 @@ PARAMS = {
     "lqr": {
         "params.v_target": (0.1, None, "tested"),
         "params.eta": (0.8, None, "tested"),
-        "params.max_torque": (0.002, TORQUE, "tested"),
+        "params.max_torque": (0.005, TORQUE, "tested"),
         "params.lookahead": (0.045, None, "tested"),
         "params.Q": ([0.0, 0.7, 0.0, 0.0], None, "tested"),
         "params.R": ([0.25, 0.2], None, "tested"),

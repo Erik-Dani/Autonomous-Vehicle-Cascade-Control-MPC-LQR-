@@ -349,7 +349,9 @@ La plataforma web y su API solo aceptan valores dentro de un rango, definido en
 simulación: se bajó cada parámetro, uno a la vez y con los demás en su valor por defecto, en el ocho
 y en el escenario ideal durante 30 s; el mínimo es el menor valor desde el cual todos los valores
 probados hasta el de defecto cumplen que el vehículo no se sale del camino, la simulación es estable,
-el error lateral máximo es de 10 cm o menos y la velocidad media es de al menos 0.05 m/s. La prueba
+el error lateral máximo es de 10 cm o menos y la velocidad media es de al menos 0.05 m/s, tanto en
+Linux como en Windows y con distintas versiones de numpy y scipy (por debajo de 0.005 N·m el LQR
+satura el torque casi todo el tiempo y el resultado cambia de un computador a otro). La prueba
 `tests/test_limits.py` repite esa simulación en cada mínimo. Los demás parámetros tienen límites
 físicos o matemáticos. `run.py` y `src/api.py` no aplican estos rangos, para permitir explorar
 fuera de ellos.
@@ -358,7 +360,7 @@ fuera de ellos.
 |---|---|---|
 | LQR | `v_target` | ≥ 0.1 |
 | LQR | `eta` | ≥ 0.8 |
-| LQR | `max_torque` | entre 0.002 y 0.098 |
+| LQR | `max_torque` | entre 0.005 y 0.098 |
 | LQR | `lookahead` | ≥ 0.045 |
 | LQR | `Q` | ≥ [0, 0.7, 0, 0] |
 | LQR | `R` | ≥ [0.25, 0.2] |

@@ -125,7 +125,10 @@ and the odometry accumulates position drift. With a maximum torque of 0.01 N m a
 no longer saturates and the LQR completes 4 of 5 runs on the figure-eight (lap RMS 1.5 to 2.7 cm in
 the valid ones) and 5 of 5 on the circle, with 60 s and seeds 0 to 4. In the ideal scenario the same
 setting gives 0.30 cm on the figure-eight (0.18 cm with the original values). The runs that still
-fail are due to odometry drift, which only an absolute position measurement can correct. On the wavy
+fail are due to odometry drift, which only an absolute position measurement can correct. Which seeds
+fail depends on the computer: a difference in the last decimal (another numpy or scipy version,
+another operating system) changes the accumulated noise, and a check with 10 seeds and 40 s gave
+6 to 7 valid runs depending on the version. On the wavy
 oval the setting is not enough (1 of 4 valid runs); none of the tested variants of torque, speed and
 look-ahead solved it without degrading the figure-eight. The web platform uses this setting by
 default for the LQR in the digital twin.
