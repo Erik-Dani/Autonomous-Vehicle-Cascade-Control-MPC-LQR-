@@ -584,3 +584,22 @@ details.card[open] > summary { margin-bottom: var(--space-3); }
 }
 .table-wrap .who { white-space: nowrap; }
 @media (max-width: 420px) { .nav-links a[href="/docs"] { display: none; } }
+
+/* ------------------------------------------------------------- deleting experiments */
+.btn.btn-danger { color: var(--color-bad); }
+.btn.btn-danger:hover:not([disabled]) { background: var(--color-bad-soft); border-color: var(--color-bad); color: var(--color-bad); }
+.btn[disabled] { opacity: .45; cursor: not-allowed; box-shadow: none; }
+.btn.btn-icon { width: 36px; min-height: 36px; padding: 0; }
+.history-actions { margin-top: var(--space-4); }
+.history-actions #usage { margin-left: auto; }
+@media (max-width: 640px) { .history-actions #usage { margin-left: 0; } }
+.table-wrap td:last-child { width: 1%; }
+tr.htmx-swapping { opacity: 0; transition: opacity 250ms var(--ease); }
+.notice-ok { border-color: color-mix(in srgb, var(--color-good) 40%, transparent); border-left-color: var(--color-good);
+             background: var(--color-good-soft); }
+#history-msg:empty, #delete-msg:empty { display: none; }
+#delete-msg { margin-top: var(--space-3); }
+.table-wrap th, .table-wrap td { padding-left: var(--space-3); padding-right: var(--space-3); }
+.table-wrap td:last-child { padding-right: var(--space-4); }
+.table-wrap td .btn-icon { margin: 0; }
+.table-wrap td:first-child a { white-space: nowrap; }

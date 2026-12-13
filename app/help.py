@@ -327,7 +327,10 @@ TOOLS = [
     ("Nuevo experimento", "Formulario para elegir el controlador, el escenario y los parámetros, y "
                           "lanzar la simulación."),
     ("Historial", "Lista de todos los experimentos, con su estado y su error RMS. Un clic en el "
-                  "identificador abre los resultados."),
+                  "nombre abre los resultados."),
+    ("Eliminar", "La papelera de cada fila del historial borra ese experimento con todos sus archivos; "
+                 "«Eliminar todo el historial» borra todos los terminados. Sirve para liberar espacio en "
+                 "el disco (los videos son lo que más ocupa). Pide confirmación y no se puede deshacer."),
     ("Repetir con otros parámetros", "Botón en la página de resultados que abre el formulario con los "
                                      "mismos valores, para cambiar solo lo que se quiera comparar."),
     ("Descargas", "timeseries.csv (todos los datos del recorrido, cada 2 ms), summary.json (el "

@@ -18,6 +18,8 @@ import json
 import multiprocessing as mp
 import os
 import shutil
+import stat
+import sys
 import time
 import uuid
 from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
@@ -27,6 +29,36 @@ from app import settings
 from app.worker import STATUS, run_experiment, write_status
 
 ACTIVE = ("queued", "running")
+
+
+def _folder_size(path):
+    total = 0
+    for root, _, files in os.walk(path):
+        for name in files:
+            try:
+                total += os.path.getsize(os.path.join(root, name))
+            except OSError:
+                pass
+    return total
+
+
+def _remove_tree(path, attempts=5):
+    """shutil.rmtree with retries: on Windows a file that the browser or an antivirus
+    has open for a moment (e.g. the video) cannot be deleted until it is released."""
+    def readonly(func, p, _exc):              # read-only files (Windows) cannot be removed otherwise
+        os.chmod(p, stat.S_IWRITE)
+        func(p)
+    for i in range(attempts):
+        try:
+            shutil.rmtree(path, onerror=readonly) if sys.version_info < (3, 12) else \
+                shutil.rmtree(path, onexc=readonly)
+            return
+        except FileNotFoundError:
+            return
+        except OSError:
+            if i == attempts - 1:
+                raise
+            time.sleep(0.3 * (i + 1))
 
 
 class QueueFull(Exception):
@@ -127,10 +159,35 @@ class JobManager:
         return path
 
     def delete(self, job_id):
+        """Delete one finished experiment (folder and files). Returns the bytes freed."""
         status = self.get(job_id)
         if status["state"] in ACTIVE:
             raise ValueError("an experiment that is queued or running cannot be deleted")
-        shutil.rmtree(self._dir(job_id))
+        job_dir = self._dir(job_id)
+        size = _folder_size(job_dir)
+        _remove_tree(job_dir)
+        return size
+
+    def delete_all(self):
+        """Delete every finished experiment; queued and running ones are kept.
+        Returns {"deleted": n, "skipped": n_active, "failed": [ids], "freed_bytes": b}."""
+        out = {"deleted": 0, "skipped": 0, "failed": [], "freed_bytes": 0}
+        for status in self.list():
+            if status["state"] in ACTIVE:
+                out["skipped"] += 1
+                continue
+            try:
+                out["freed_bytes"] += self.delete(status["id"])
+                out["deleted"] += 1
+            except (KeyError, ValueError, OSError):
+                out["failed"].append(status["id"])
+        return out
+
+    def usage(self):
+        """Number of experiments and disk space they take, in bytes."""
+        names = [n for n in os.listdir(self.results_dir) if os.path.isdir(os.path.join(self.results_dir, n))]
+        return {"experiments": len(names),
+                "bytes": sum(_folder_size(os.path.join(self.results_dir, n)) for n in names)}
 
     def _check_crash(self, future, job_dir):
         """If the worker process died (e.g. the OpenGL driver aborted while recording a

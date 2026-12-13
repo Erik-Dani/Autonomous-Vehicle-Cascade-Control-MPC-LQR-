@@ -11,6 +11,8 @@ Every value has a default, so nothing needs to be configured to run it locally.
     PLATFORM_MAX_VIDEO_TIME longest simulated time with video [s]  (60)
     PLATFORM_VIEWER        "1" lets a browser on the same computer open the
                            MuJoCo viewer; "0" disables it (online servers)  (1)
+    PLATFORM_ALLOW_DELETE  "1" allows deleting experiments from the history
+                           and the API; "0" disables it (public servers)  (1)
 
 Videos need off-screen OpenGL: on Windows/macOS it works as is; on a Linux
 server without a screen set MUJOCO_GL=osmesa (or egl), as the Dockerfile does.
@@ -29,6 +31,9 @@ MAX_TIME = float(os.environ.get("PLATFORM_MAX_TIME", "120"))
 EXECUTOR = os.environ.get("PLATFORM_EXECUTOR", "process")
 MAX_VIDEO_TIME = float(os.environ.get("PLATFORM_MAX_VIDEO_TIME", "60"))
 VIEWER = os.environ.get("PLATFORM_VIEWER", "1") == "1"
+# allow deleting experiments from the history and the API (set to 0 in a public deployment
+# where visitors should not be able to erase other people's results)
+ALLOW_DELETE = os.environ.get("PLATFORM_ALLOW_DELETE", "1") == "1"
 VIDEO = "recorrido.mp4"           # video of an experiment (H.264, needs imageio-ffmpeg)
 VIDEO_GIF = "recorrido.gif"       # used instead when imageio-ffmpeg is not installed
 

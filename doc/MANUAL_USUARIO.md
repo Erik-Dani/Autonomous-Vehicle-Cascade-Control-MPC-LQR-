@@ -2,7 +2,7 @@
 
 **Control en cascada MPC + LQR para vehículo autónomo**
 Repositorio: <https://github.com/Erik-Dani/AutonomousVehicleCascadeControl-MPC-LQR>
-Autor: Erik Danilo Chavaco Hurtado · Versión 2.1 · Noviembre de 2026
+Autor: Erik Danilo Chavaco Hurtado · Versión 2.2 · Diciembre de 2026
 
 [Volver al README](../README_es.md) · [Versión PDF](Manual_de_usuario.pdf) · [Manual de la API](MANUAL_API.md)
 
@@ -208,6 +208,11 @@ y cada parámetro según el controlador elegido, y cómo leer los resultados. En
 con pasar el ratón sobre un parámetro para ver una descripción corta.
 
 ![Resultado de un experimento en la plataforma web.](figures/plataforma_resultado.png)
+
+**Liberar espacio.** Cada experimento guarda sus datos, su gráfica y, si se grabó, su video
+(varios MB). En el **Historial** se ve cuánto ocupan. El botón de la papelera de cada fila elimina
+ese experimento, y **Eliminar todo el historial** borra todos los que ya terminaron. Antes de
+borrar se pide confirmación; lo eliminado no se puede recuperar.
 
 **5. Apagar la plataforma.** En la terminal, presione `Ctrl + C`.
 

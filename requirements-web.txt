@@ -1,6 +1,6 @@
 # Dependencies of the web platform (server / Docker image).
 # For local development, requirements.txt already includes them.
-mujoco>=3.1
+mujoco>=3.1,<4   # MuJoCo 4 changes the digital-twin results; the tuning was done with 3.x
 numpy>=1.24
 scipy>=1.10
 casadi>=3.6

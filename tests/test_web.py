@@ -300,3 +300,83 @@ def test_lqr_digital_twin_recommended_setting(client):
                                                  "preset": "lqr_twin"}).text
     assert 'name="params.max_torque"' in applied and 'value="0.01"' in applied and 'value="0.45"' in applied
     assert "Ajuste aplicado" in applied
+
+
+# ------------------------------------------------------------------ deleting experiments
+@pytest.fixture
+def fresh(tmp_path):
+    """Own results folder: these tests delete everything in it."""
+    jobs = JobManager(results_dir=str(tmp_path), workers=1, executor="thread")
+    with TestClient(create_app(jobs)) as c:
+        yield c, jobs
+
+
+def _launch(c, label):
+    r = c.post("/api/experiments", json={"controller": "mpc", "time": 1, "label": label})
+    job_id = r.json()["id"]
+    assert _wait(c, job_id)["state"] == "done"
+    return job_id
+
+
+def test_delete_from_api(fresh):
+    c, jobs = fresh
+    a, b, d = (_launch(c, x) for x in "abd")
+    before = c.get("/api/storage").json()
+    assert before["experiments"] == 3 and before["bytes"] > 0
+    r = c.delete(f"/api/experiments/{a}")
+    assert r.status_code == 200 and r.json()["freed_bytes"] > 0
+    assert c.get(f"/api/experiments/{a}").status_code == 404
+    assert c.delete(f"/api/experiments/{a}").status_code == 404
+    assert c.delete("/api/experiments/..%2F..").status_code == 404
+    r = c.delete("/api/experiments").json()
+    assert r["deleted"] == 2 and r["skipped"] == 0 and not r["failed"]
+    assert c.get("/api/storage").json() == {"experiments": 0, "bytes": 0}
+
+
+def test_active_experiment_is_not_deleted(fresh, monkeypatch):
+    c, jobs = fresh
+    job_id = _launch(c, "x")
+    real = jobs.get
+
+    def running(i):
+        return {**real(i), "state": "running"}
+    monkeypatch.setattr(jobs, "get", running)
+    monkeypatch.setattr(jobs, "list", lambda: [running(job_id)])
+    assert c.delete(f"/api/experiments/{job_id}").status_code == 409
+    assert c.delete("/api/experiments").json() == {"deleted": 0, "skipped": 1, "failed": [], "freed_bytes": 0}
+    assert "No se puede eliminar un experimento" in c.post(f"/experiments/{job_id}/delete?row=1").text
+    page = c.get("/experiments").text
+    assert "disabled" in page and "mientras está en cola" in page
+
+
+def test_delete_from_pages(fresh):
+    c, jobs = fresh
+    a, b = _launch(c, "uno"), _launch(c, "dos")
+    page = c.get("/experiments").text
+    assert "Eliminar todo el historial" in page and f'hx-post="/experiments/{a}/delete?row=1"' in page
+    assert "2 experimentos ·" in page and "en disco" in page
+    assert f'hx-post="/experiments/{b}/delete"' in c.get(f"/experiments/{b}").text   # result page
+    # one row (htmx): the row is removed and the counter updated out of band
+    r = c.post(f"/experiments/{a}/delete?row=1", headers={"HX-Request": "true"})
+    assert r.status_code == 200 and 'id="usage"' in r.text and "1 experimento ·" in r.text
+    # from the result page: back to the history with a message
+    r = c.post(f"/experiments/{b}/delete", follow_redirects=False)
+    assert r.status_code == 303 and r.headers["location"].startswith("/experiments?deleted=1")
+    assert "Se eliminó 1 experimento" in c.get(r.headers["location"]).text
+    # everything
+    _launch(c, "tres")
+    r = c.post("/experiments/delete-all", headers={"HX-Request": "true"})
+    assert r.headers["HX-Redirect"].startswith("/experiments?deleted=1")
+    assert "Todavía no hay experimentos" in c.get("/experiments").text
+
+
+def test_delete_can_be_disabled(fresh, monkeypatch):
+    from app import settings
+    c, jobs = fresh
+    job_id = _launch(c, "x")
+    monkeypatch.setattr(settings, "ALLOW_DELETE", False)
+    assert c.delete(f"/api/experiments/{job_id}").status_code == 403
+    assert c.delete("/api/experiments").status_code == 403
+    assert c.post("/experiments/delete-all").status_code == 403
+    assert "Eliminar" not in c.get("/experiments").text
+    assert c.get(f"/api/experiments/{job_id}").status_code == 200

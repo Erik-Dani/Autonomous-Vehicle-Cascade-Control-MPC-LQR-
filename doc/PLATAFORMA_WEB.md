@@ -102,7 +102,11 @@ python -m app --host 0.0.0.0 --port 8000
 3. Al lanzar, la página del experimento muestra la posición en la cola y el progreso.
 4. Al terminar aparecen los indicadores principales (RMS por vuelta, error máximo, vueltas y velocidad media), la tabla de métricas, la figura, las descargas (CSV, JSON, YAML) y la
    configuración completa. *Repetir con otros parámetros* abre el formulario con los mismos valores.
-5. **Historial** (`/experiments`): todos los experimentos, del más reciente al más antiguo.
+5. **Historial** (`/experiments`): todos los experimentos, del más reciente al más antiguo, con
+   el número de experimentos y el espacio que ocupan en disco. El botón de la papelera de cada fila
+   elimina ese experimento, y *Eliminar todo el historial* borra todos los terminados (los que
+   están en cola o simulando se conservan). Ambos piden confirmación y no se pueden deshacer. La
+   página de resultados tiene también un botón *Eliminar este experimento*.
 6. **Ayuda** (`/help`): qué hace cada opción, cada parámetro (según el controlador elegido), el
    gemelo digital y cada resultado. En el formulario, al pasar el ratón sobre un parámetro aparece
    su descripción, y el enlace *¿Qué significa cada parámetro?* abre la ayuda del controlador elegido.
@@ -144,6 +148,9 @@ La documentación interactiva está en `/docs` (se pueden probar las rutas desde
 | `GET` | `/api/experiments/{id}` | Estado, progreso y resumen |
 | `GET` | `/api/experiments/{id}/files/{nombre}` | `timeseries.csv`, `summary.json`, `config.yaml`, `plot.svg` o `recorrido.mp4` |
 | `POST` | `/api/experiments/{id}/viewer` | Abre el visor de MuJoCo (solo desde el mismo computador) |
+| `DELETE` | `/api/experiments/{id}` | Elimina un experimento terminado y sus archivos |
+| `DELETE` | `/api/experiments` | Elimina todos los experimentos terminados |
+| `GET` | `/api/storage` | Número de experimentos y espacio que ocupan en disco |
 
 Cuerpo de `POST /api/experiments` (todos los campos son opcionales):
 
@@ -200,6 +207,7 @@ Todo se ajusta con variables de entorno; ninguna es obligatoria.
 | `PLATFORM_SECRET` | fijo | Clave de las cookies de sesión (cambiarla en producción) |
 | `PLATFORM_MAX_VIDEO_TIME` | `60` | Tiempo simulado máximo de un experimento con video [s] |
 | `PLATFORM_VIEWER` | `1` | `1` permite abrir el visor de MuJoCo desde el mismo computador; `0` lo desactiva |
+| `PLATFORM_ALLOW_DELETE` | `1` | `1` permite eliminar experimentos desde el historial y la API; `0` lo desactiva (útil en un servidor público, para que un visitante no borre los resultados de otros) |
 | `MUJOCO_GL` | (sin definir) | En un servidor Linux sin pantalla, `osmesa` o `egl` para poder grabar videos |
 
 El servidor debe correr con **un solo proceso de uvicorn**: las simulaciones ya se ejecutan en
@@ -235,8 +243,8 @@ Recursos orientativos: con `PLATFORM_WORKERS=1`, 1 núcleo y 1 GB de RAM bastan.
 | Cola | Grupo de procesos dentro del servidor | Cola dedicada (Redis + RQ o Celery) con trabajadores en otras máquinas |
 | Almacenamiento | Carpetas con archivos de texto | Base de datos (SQLite o PostgreSQL) para buscar y filtrar |
 | Acceso | Abierto, protegido solo por los límites de tiempo y de cola | Inicio de sesión con cuentas institucionales y cuotas por usuario |
-| Funciones | Lanzar, ver y descargar | Comparar experimentos, Monte Carlo, GIF del recorrido, borrar experimentos |
-| Limpieza | Manual (borrar carpetas de `results/web`) | Borrado automático de experimentos antiguos |
+| Funciones | Lanzar, ver, descargar y eliminar | Comparar experimentos, Monte Carlo |
+| Limpieza | Desde el historial o la API (uno o todos) | Borrado automático de experimentos antiguos |
 
 Como la API y la interfaz solo usan `JobManager` (`app/jobs.py`), cambiar la cola o el
 almacenamiento no afecta a las rutas ni a las páginas.

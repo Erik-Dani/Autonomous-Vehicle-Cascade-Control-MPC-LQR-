@@ -24,7 +24,8 @@ from fasthtml.common import (A, Article, Section, Figure, Figcaption, Source, Bu
                              Progress, Select, Small, Span, Strong, Style, Summary, Table, Tbody, Td,
                              Th, Thead, Title, Tr, Ul, Video, FastHTML, Link, Meta, NotStr, Script)
 from starlette.staticfiles import StaticFiles
-from starlette.responses import RedirectResponse
+from starlette.responses import HTMLResponse, RedirectResponse
+from fasthtml.common import to_xml
 
 from app import help as helptext
 from app import limits, settings, viewer
@@ -152,6 +153,41 @@ def _parse(text, ref, label):
 def _pill(state):
     """Colored label of the state of an experiment (the text always says the state)."""
     return Span(STATES.get(state, state), cls=f"pill pill-{state}")
+
+
+TRASH = NotStr('<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" '
+               'stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14M10 11v6M14 11v6"/>'
+               '</svg>')
+
+
+def _size(n):
+    """Bytes in a readable unit."""
+    for unit in ("B", "KB", "MB", "GB"):
+        if n < 1024 or unit == "GB":
+            return f"{n:.0f} {unit}" if unit == "B" else f"{n:.1f} {unit}"
+        n /= 1024
+
+
+def _usage(jobs, oob=False):
+    """Number of experiments and disk space; updated in place after a deletion."""
+    u = jobs.usage()
+    return Span(f"{u['experiments']} experimento{'s' if u['experiments'] != 1 else ''} · {_size(u['bytes'])} en disco",
+                id="usage", cls="chip", hx_swap_oob="true" if oob else None)
+
+
+def _delete_button(job_id, state, label, row=False):
+    """Button that deletes one experiment (asks for confirmation first)."""
+    if state in ("queued", "running"):
+        return Button(TRASH, Span("Eliminar", cls="visually-hidden" if row else None), type="button", disabled=True,
+                      cls="btn btn-ghost btn-sm btn-danger" + (" btn-icon" if row else ""),
+                      title="No se puede eliminar mientras está en cola o simulando")
+    return Button(TRASH, Span("Eliminar" if row else "Eliminar este experimento",
+                              cls="visually-hidden" if row else None),
+                  type="button", cls="btn btn-ghost btn-sm btn-danger" + (" btn-icon" if row else ""),
+                  title=f"Eliminar «{label}»" if row else None, aria_label=f"Eliminar el experimento {label}",
+                  hx_post=f"/experiments/{job_id}/delete" + ("?row=1" if row else ""),
+                  hx_confirm=f"¿Eliminar el experimento «{label}» y todos sus archivos? No se puede deshacer.",
+                  **({"hx_target": "closest tr", "hx_swap": "outerHTML swap:250ms"} if row else {}))
 
 
 def _when(ts):
@@ -420,8 +456,11 @@ def _status_block(jobs, job_id, local=False):
                        hx_trigger="every 2s", hx_swap="outerHTML")
     if state == "error":
         return Article(head, P(s.get("error", "error desconocido"), cls="error"),
-                       P(A("Volver a intentarlo con estos parámetros", href=f"/new?from={job_id}",
-                           cls="btn btn-ghost btn-sm")), id="status")
+                       Div(A("Volver a intentarlo con estos parámetros", href=f"/new?from={job_id}",
+                             cls="btn btn-ghost btn-sm"),
+                           _delete_button(job_id, state, s.get("label") or job_id) if settings.ALLOW_DELETE else None,
+                           cls="btn-row"),
+                       Div(id="delete-msg"), id="status")
 
     summary = s.get("summary", {})
     warn = None
@@ -473,8 +512,10 @@ def _status_block(jobs, job_id, local=False):
         Article(H3("Descargas y siguiente paso"),
                 Div(*files, cls="downloads"),
                 Div(A("Repetir con otros parámetros", href=f"/new?from={job_id}", cls="btn btn-primary"),
-                    A("Ver el historial", href="/experiments", cls="btn btn-ghost"), cls="btn-row",
-                    style="margin-top:var(--space-4)")),
+                    A("Ver el historial", href="/experiments", cls="btn btn-ghost"),
+                    _delete_button(job_id, state, s.get("label") or job_id) if settings.ALLOW_DELETE else None,
+                    cls="btn-row", style="margin-top:var(--space-4)"),
+                Div(id="delete-msg")),
         Details(Summary("Configuración completa usada"), Pre(cfg_text), cls="card"),
         id="status")
 
@@ -869,7 +910,8 @@ def create_ui(jobs):
         return RedirectResponse(f"/experiments/{status['id']}", status_code=303)
 
     @app.get("/experiments")
-    def history():
+    def history(req):
+        allow = settings.ALLOW_DELETE
         rows = []
         for s in jobs.list():
             rms = (s.get("summary") or {}).get("rms_cm")
@@ -882,12 +924,35 @@ def create_ui(jobs):
                            Td(f"{s.get('time', 0):g}", cls="num"), Td(str(s.get("seed", "")), cls="num"),
                            Td(_pill(s["state"])),
                            Td("—" if rms is None else f"{rms:.3f}", cls="num"),
-                           Td(_when(s.get("created")), cls="muted nowrap")))
+                           Td(_when(s.get("created")), cls="muted nowrap"),
+                           Td(_delete_button(s["id"], s["state"], s.get("label") or s["id"], row=True))
+                           if allow else None,
+                           id=f"row-{s['id']}"))
         new = A("Nuevo experimento", href="/new", cls="btn btn-primary")
+        q = req.query_params
+        msg = None
+        if q.get("deleted") is not None:
+            try:
+                n, freed, skipped = int(q.get("deleted")), int(q.get("freed", 0)), int(q.get("skipped", 0))
+                msg = Div(Strong("Se eliminó 1 experimento" if n == 1 else f"Se eliminaron {n} experimentos"), f" y se liberaron {_size(freed)}.",
+                          f" {skipped} en cola o simulando se conservaron." if skipped else "",
+                          f" {q.get('failed')} no se pudieron borrar (¿hay un archivo abierto en otro programa?)."
+                          if q.get("failed") else "", cls="notice notice-ok", role="status")
+            except ValueError:
+                pass
+        actions = [new]
+        if rows and allow:
+            actions.append(Button(TRASH, "Eliminar todo el historial", type="button", cls="btn btn-ghost btn-danger",
+                                  hx_post="/experiments/delete-all",
+                                  hx_confirm="¿Eliminar TODOS los experimentos terminados y sus archivos (videos, "
+                                             "datos y gráficas)? Los que están en cola o simulando se conservan. "
+                                             "No se puede deshacer."))
         if rows:
-            body = Div(Table(Thead(Tr(*[Th(h, cls="num" if h in ("t [s]", "Semilla", "RMS [cm]") else None)
-                                        for h in ("Experimento", "Controlador", "Escenario", "Pista", "t [s]",
-                                                  "Semilla", "Estado", "RMS [cm]", "Creado")])),
+            heads = ["Experimento", "Controlador", "Escenario", "Pista", "t [s]", "Semilla", "Estado", "RMS [cm]",
+                     "Creado"] + (["Acciones"] if allow else [])
+            body = Div(Table(Thead(Tr(*[Th(Span(h, cls="visually-hidden") if h == "Acciones" else h,
+                                           cls="num" if h in ("t [s]", "Semilla", "RMS [cm]") else None)
+                                        for h in heads])),
                              Tbody(*rows)), cls="table-wrap reveal reveal-2")
         else:
             body = Div(H3("Todavía no hay experimentos"),
@@ -895,9 +960,55 @@ def create_ui(jobs):
                        cls="card empty")
         return _page("Historial",
                      _head("Historial de experimentos", "Todos los experimentos lanzados desde esta página o "
-                           "por medio de la API, del más reciente al más antiguo.", eyebrow="Resultados",
-                           extra=Div(new, cls="btn-row") if rows else None),
-                     body, active="history")
+                           "por medio de la API, del más reciente al más antiguo. Eliminar los que ya no necesite "
+                           "libera espacio en el disco." if allow else
+                           "Todos los experimentos lanzados desde esta página o por medio de la API, del más "
+                           "reciente al más antiguo.", eyebrow="Resultados",
+                           extra=Div(*actions, _usage(jobs), cls="btn-row history-actions") if rows else None),
+                     msg, Div(id="history-msg"), body, active="history")
+
+    def _deleted_redirect(req, url):
+        """After a deletion: htmx follows HX-Redirect; a plain form post follows the 303."""
+        if req.headers.get("HX-Request"):
+            return HTMLResponse("", headers={"HX-Redirect": url})
+        return RedirectResponse(url, status_code=303)
+
+    @app.post("/experiments/delete-all")
+    def delete_all(req):
+        if not settings.ALLOW_DELETE:
+            return HTMLResponse("Eliminar está desactivado en este servidor.", status_code=403)
+        r = jobs.delete_all()
+        url = f"/experiments?deleted={r['deleted']}&freed={r['freed_bytes']}&skipped={r['skipped']}"
+        if r["failed"]:
+            url += f"&failed={len(r['failed'])}"
+        return _deleted_redirect(req, url)
+
+    @app.post("/experiments/{job_id}/delete")
+    def delete_one(req, job_id: str):
+        row = req.query_params.get("row") == "1"
+        problem = None
+        if not settings.ALLOW_DELETE:
+            problem = "Eliminar experimentos está desactivado en este servidor."
+        else:
+            try:
+                freed = jobs.delete(job_id)
+            except KeyError:
+                problem = "Ese experimento ya no existe."
+            except ValueError:
+                problem = "No se puede eliminar un experimento que está en cola o simulando; espere a que termine."
+            except OSError:
+                problem = ("No se pudieron borrar todos los archivos: puede que uno esté abierto en otro programa "
+                           "(por ejemplo el video). Ciérrelo e intente de nuevo.")
+        if problem:
+            note = Div(problem, cls="form-error", role="alert", id="history-msg", hx_swap_oob="true")
+            if row:     # keep the row, show the message above the table
+                return HTMLResponse(to_xml(note), headers={"HX-Reswap": "none"})
+            return HTMLResponse(to_xml(Div(problem, cls="form-error", role="alert")), status_code=409,
+                                headers={"HX-Retarget": "#delete-msg", "HX-Reswap": "innerHTML"}) \
+                if req.headers.get("HX-Request") else RedirectResponse(f"/experiments/{job_id}", status_code=303)
+        if row:         # the row disappears; the counter of experiments and space is updated
+            return HTMLResponse(to_xml(_usage(jobs, oob=True)))
+        return _deleted_redirect(req, f"/experiments?deleted=1&freed={freed}")
 
     @app.get("/experiments/{job_id}")
     def experiment(req, job_id: str):

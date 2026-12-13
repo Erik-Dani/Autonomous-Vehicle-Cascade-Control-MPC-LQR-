@@ -86,6 +86,39 @@ def get_experiment(job_id: str, request: Request):
     return {**status, "links": _links(job_id)}
 
 
+def _check_delete_allowed():
+    if not settings.ALLOW_DELETE:
+        raise HTTPException(403, "deleting experiments is disabled on this server (PLATFORM_ALLOW_DELETE=0)")
+
+
+@router.delete("/experiments/{job_id}")
+def delete_experiment(job_id: str, request: Request):
+    """Delete one finished experiment and its files."""
+    _check_delete_allowed()
+    try:
+        freed = jobs(request).delete(job_id)
+    except KeyError:
+        raise HTTPException(404, "experiment not found")
+    except ValueError as exc:
+        raise HTTPException(409, str(exc))
+    except OSError as exc:
+        raise HTTPException(500, f"could not delete every file (is one open in another program?): {exc}")
+    return {"deleted": job_id, "freed_bytes": freed}
+
+
+@router.delete("/experiments")
+def delete_all_experiments(request: Request):
+    """Delete every finished experiment; queued and running ones are kept."""
+    _check_delete_allowed()
+    return jobs(request).delete_all()
+
+
+@router.get("/storage")
+def storage(request: Request):
+    """How many experiments are stored and how much disk space they take."""
+    return jobs(request).usage()
+
+
 @router.get("/experiments/{job_id}/files/{name}")
 def get_file(job_id: str, name: str, request: Request):
     try:

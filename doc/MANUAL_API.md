@@ -61,6 +61,7 @@ Hay dos tipos de petición:
 |---|---|---|
 | `GET` | **Consultar** algo (no cambia nada) | Ver el estado de un experimento |
 | `POST` | **Crear** algo | Lanzar un experimento nuevo |
+| `DELETE` | **Eliminar** algo | Borrar un experimento y sus archivos |
 
 Cada respuesta trae un **código** que indica si todo salió bien:
 
@@ -68,7 +69,9 @@ Cada respuesta trae un **código** que indica si todo salió bien:
 |---|---|
 | `200` | Correcto |
 | `202` | Aceptado: el experimento quedó en la fila |
+| `403` | No permitido en este servidor (por ejemplo, eliminar cuando está desactivado) |
 | `404` | No existe (identificador o archivo equivocado) |
+| `409` | No se puede ahora: el experimento todavía está en cola o simulando |
 | `422` | La petición tiene un dato no válido; el mensaje dice cuál |
 | `503` | El servidor está lleno; hay que esperar a que terminen otros experimentos |
 
@@ -461,6 +464,37 @@ El enlace `page` abre el mismo experimento en la página web.
 * **Devuelve:** `{"opened": true, ...}` y abre la ventana 3D de MuJoCo con el mismo experimento.
   La ventana aparece en el computador que corre el servidor, por eso solo se permite cuando la
   petición sale de ese mismo computador; desde otro equipo devuelve `403`.
+
+### `DELETE /api/experiments/{id}` — eliminar un experimento
+
+* **Envía:** el `id` en la ruta.
+* **Devuelve:** `{"deleted": "<id>", "freed_bytes": N}`, con el espacio liberado en bytes. Borra la
+  carpeta del experimento con todos sus archivos (datos, gráfica y video); no se puede deshacer.
+  Si el experimento está en cola o simulando devuelve `409`; si no existe, `404`.
+
+### `DELETE /api/experiments` — eliminar todo el historial
+
+* **Envía:** nada.
+* **Devuelve:** `{"deleted": N, "skipped": M, "failed": [...], "freed_bytes": B}`: cuántos se
+  borraron, cuántos se conservaron por estar en cola o simulando, cuáles no se pudieron borrar
+  (por ejemplo, un archivo abierto en otro programa) y el espacio liberado.
+
+### `GET /api/storage` — espacio ocupado
+
+* **Envía:** nada.
+* **Devuelve:** `{"experiments": N, "bytes": B}`: cuántos experimentos hay guardados y cuánto
+  ocupan en disco.
+
+Eliminar se puede desactivar en el servidor con `PLATFORM_ALLOW_DELETE=0`; en ese caso las dos
+rutas `DELETE` devuelven `403`.
+
+```python
+import httpx
+URL = "http://127.0.0.1:8000"
+print(httpx.get(f"{URL}/api/storage").json())                # cuánto ocupa el historial
+print(httpx.delete(f"{URL}/api/experiments/977ee3fd13c4").json())   # uno
+print(httpx.delete(f"{URL}/api/experiments").json())         # todos los terminados
+```
 
 ## 9. Errores frecuentes
 
