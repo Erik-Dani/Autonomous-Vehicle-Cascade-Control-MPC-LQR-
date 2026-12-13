@@ -15,6 +15,9 @@ Two kinds of limits:
 
 Each entry: ``path: (min, max, kind)``; ``None`` means no limit on that side. For
 list parameters (Q and R of the pure LQR) min/max are lists, one value per element.
+The tested minima were also re-run with relative perturbations of 1e-7 in the parameters,
+which mimic the rounding differences between Linux and Windows or numpy/scipy versions; a
+minimum is kept only if every repetition passes with a maximum error below about 8 cm.
 The parameters of the digital twin only have physical limits: making the twin
 "work" is not the point, it has to look like the real car (e.g. the 50 Hz servo).
 """
@@ -25,7 +28,7 @@ STEER_DEG = 29.8          # servo limit (0.52 rad) [deg]
 PARAMS = {
     "lqr": {
         "params.v_target": (0.1, None, "tested"),
-        "params.eta": (0.8, None, "tested"),
+        "params.eta": (1.0, None, "tested"),
         "params.max_torque": (0.005, TORQUE, "tested"),
         "params.lookahead": (0.045, None, "tested"),
         "params.Q": ([0.0, 0.7, 0.0, 0.0], None, "tested"),
@@ -41,7 +44,7 @@ PARAMS = {
         "params.v_max_profile": (0.1, None, "tested"),
         "params.v_min_profile": (0.05, None, "tested"),
         "params.weights.Q_pos": (0.0, None, "tested"),
-        "params.weights.Q_yaw": (0.4, None, "tested"),
+        "params.weights.Q_yaw": (0.5, None, "tested"),
         "params.weights.Q_v": (0.0, None, "tested"),
         "params.weights.R_steer": (0.0, None, "tested"),
         "params.weights.R_accel": (0.0, None, "tested"),

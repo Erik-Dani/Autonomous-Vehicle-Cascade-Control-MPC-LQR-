@@ -314,7 +314,7 @@ mayor que la máxima. La lista completa, con todos los parámetros, está en `GE
 | Controlador | Parámetro | Valores permitidos |
 |---|---|---|
 | LQR | `v_target` | ≥ 0.1 |
-| LQR | `eta` | ≥ 0.8 |
+| LQR | `eta` | ≥ 1 |
 | LQR | `max_torque` | entre 0.005 y 0.098 |
 | LQR | `lookahead` | ≥ 0.045 |
 | LQR | `Q` | ≥ [0, 0.7, 0, 0] |
@@ -324,7 +324,7 @@ mayor que la máxima. La lista completa, con todos los parámetros, está en `GE
 | MPC | `v_max_profile` | ≥ 0.1 |
 | MPC | `v_min_profile` | ≥ 0.05 |
 | MPC | `weights.Q_pos` | ≥ 0 |
-| MPC | `weights.Q_yaw` | ≥ 0.4 |
+| MPC | `weights.Q_yaw` | ≥ 0.5 |
 | MPC | `weights.Q_v` | ≥ 0 |
 | MPC | `weights.R_steer` | ≥ 0 |
 | MPC | `weights.R_accel` | ≥ 0 |

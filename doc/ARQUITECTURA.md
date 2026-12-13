@@ -349,9 +349,13 @@ La plataforma web y su API solo aceptan valores dentro de un rango, definido en
 simulación: se bajó cada parámetro, uno a la vez y con los demás en su valor por defecto, en el ocho
 y en el escenario ideal durante 30 s; el mínimo es el menor valor desde el cual todos los valores
 probados hasta el de defecto cumplen que el vehículo no se sale del camino, la simulación es estable,
-el error lateral máximo es de 10 cm o menos y la velocidad media es de al menos 0.05 m/s, tanto en
-Linux como en Windows y con distintas versiones de numpy y scipy (por debajo de 0.005 N·m el LQR
-satura el torque casi todo el tiempo y el resultado cambia de un computador a otro). La prueba
+el error lateral máximo es de 10 cm o menos y la velocidad media es de al menos 0.05 m/s. Además,
+cada mínimo se repitió con perturbaciones de una parte en diez millones en los parámetros, que imitan
+las diferencias de redondeo entre Linux y Windows o entre versiones de numpy y scipy: solo se
+aceptó si todas las repeticiones cumplen y el error máximo queda por debajo de unos 8 cm, para dejar
+margen. Cerca de los mínimos el LQR es muy sensible (con η = 0.8 una perturbación así lo vuelve
+inestable, y por debajo de 0.005 N·m satura el torque casi todo el tiempo), por eso sus mínimos son
+algo mayores que el primer valor que funciona en un solo computador. La prueba
 `tests/test_limits.py` repite esa simulación en cada mínimo. Los demás parámetros tienen límites
 físicos o matemáticos. `run.py` y `src/api.py` no aplican estos rangos, para permitir explorar
 fuera de ellos.
@@ -359,7 +363,7 @@ fuera de ellos.
 | Controlador | Parámetro | Valores permitidos |
 |---|---|---|
 | LQR | `v_target` | ≥ 0.1 |
-| LQR | `eta` | ≥ 0.8 |
+| LQR | `eta` | ≥ 1 |
 | LQR | `max_torque` | entre 0.005 y 0.098 |
 | LQR | `lookahead` | ≥ 0.045 |
 | LQR | `Q` | ≥ [0, 0.7, 0, 0] |
@@ -369,7 +373,7 @@ fuera de ellos.
 | MPC | `v_max_profile` | ≥ 0.1 |
 | MPC | `v_min_profile` | ≥ 0.05 |
 | MPC | `weights.Q_pos` | ≥ 0 |
-| MPC | `weights.Q_yaw` | ≥ 0.4 |
+| MPC | `weights.Q_yaw` | ≥ 0.5 |
 | MPC | `weights.Q_v` | ≥ 0 |
 | MPC | `weights.R_steer` | ≥ 0 |
 | MPC | `weights.R_accel` | ≥ 0 |
