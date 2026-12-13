@@ -75,6 +75,13 @@ GENERAL = [
     ("Etiqueta",
      "Texto libre para reconocer el experimento en el historial, por ejemplo \"Qi = 80\".",
      "Escriba en la etiqueta qué cambió respecto al experimento anterior."),
+    ("Repeticiones",
+     "Cuántas veces se repite el mismo experimento, cada vez con la semilla siguiente (si la semilla es "
+     "3 y las repeticiones 5, se usan las semillas 3 a 7). Con 1 se lanza un solo experimento; con 2 a "
+     "10 se lanza un lote y la plataforma resume cuántas corridas fueron válidas y la media y la "
+     "desviación de sus resultados.",
+     "Tiene sentido en el gemelo digital, donde cada semilla da un ruido distinto. En el escenario ideal "
+     "todas las semillas dan el mismo resultado."),
 ]
 
 PARAMS = {
@@ -307,7 +314,7 @@ TWIN = {
 }
 
 RESULTS = [
-    ("laps", "Vueltas completas al ocho durante la simulación."),
+    ("laps", "Vueltas completas a la pista durante la simulación."),
     ("mean_lap_rms_cm", "Error lateral RMS promedio de las vueltas completas: la medida principal. "
                         "Cuanto más pequeño, mejor sigue el carrito el camino."),
     ("worst_lap_rms_cm", "Error lateral RMS de la peor vuelta."),
@@ -328,9 +335,18 @@ TOOLS = [
                           "lanzar la simulación."),
     ("Historial", "Lista de todos los experimentos, con su estado y su error RMS. Un clic en el "
                   "nombre abre los resultados."),
-    ("Eliminar", "La papelera de cada fila del historial borra ese experimento con todos sus archivos; "
-                 "«Eliminar todo el historial» borra todos los terminados. Sirve para liberar espacio en "
-                 "el disco (los videos son lo que más ocupa). Pide confirmación y no se puede deshacer."),
+    ("Filtros", "Encima del historial: buscar por etiqueta o id y filtrar por controlador, escenario, "
+                "pista, estado o solo los experimentos propios."),
+    ("Comparar", "Marque de 2 a 6 experimentos terminados en el historial y pulse «Comparar "
+                 "seleccionados»: las gráficas quedan superpuestas y una tabla muestra lado a lado sus "
+                 "parámetros y resultados."),
+    ("Lotes", "Con «Repeticiones» mayor que 1, el mismo experimento se lanza con varias semillas y su "
+              "página resume las corridas válidas, la media y la desviación."),
+    ("Eliminar", "La papelera de cada fila del historial borra ese experimento con todos sus archivos, y "
+                 "«Eliminar mis experimentos» borra todos los propios ya terminados. Cada persona solo "
+                 "puede eliminar los experimentos que lanzó desde su navegador; en el computador que corre "
+                 "la plataforma se pueden eliminar todos. Sirve para liberar espacio en el disco (los videos "
+                 "son lo que más ocupa). Pide confirmación y no se puede deshacer."),
     ("Repetir con otros parámetros", "Botón en la página de resultados que abre el formulario con los "
                                      "mismos valores, para cambiar solo lo que se quiera comparar."),
     ("Descargas", "timeseries.csv (todos los datos del recorrido, cada 2 ms), summary.json (el "
@@ -351,16 +367,33 @@ LQR_TWIN = ("El LQR puro, con sus valores originales (torque máximo 0.08 N·m y
             "rueda patina, la velocidad medida deja de ser confiable y el carrito pierde el control (cuaderno 05: "
             "0 de 5 corridas válidas). Es un resultado del proyecto, no una falla de la plataforma.")
 LQR_TWIN_FIX = ("Por eso la plataforma usa en este escenario el ajuste torque máximo 0.01 N·m y velocidad "
-                "objetivo 0.45 m/s: el torque ya no satura, la rueda no patina y el LQR completa 4 de 5 "
-                "corridas en el ocho y 5 de 5 en la circunferencia (60 s). Las que fallan se deben a la deriva "
+                "objetivo 0.45 m/s: el torque ya no satura, la rueda no patina y el LQR completa la mayoría de "
+                "las corridas en el ocho (de 6 a 7 de cada 10 semillas, según el computador) y todas en la "
+                "circunferencia. Las que fallan se deben a la deriva "
                 "de la odometría, que afecta a todos los controladores; en el óvalo con ondas, que exige más, "
                 "el LQR sigue fallando en la mayoría de las semillas.")
+COMPARE_BATCH = [
+    ("Comparar experimentos",
+     "En el historial, marque de 2 a 6 experimentos terminados y pulse «Comparar seleccionados». La "
+     "página superpone sus trayectorias, errores laterales y velocidades (cada uno con un color y un tipo "
+     "de línea) y muestra una tabla con sus parámetros cambiados y sus resultados lado a lado."),
+    ("Lotes de semillas",
+     "En el formulario, «Repeticiones» mayor que 1 lanza el mismo experimento con semillas "
+     "consecutivas. La página del lote muestra cuántas corridas fueron válidas y la media ± desviación "
+     "de sus resultados, y permite compararlas."),
+    ("Corrida válida",
+     "Una corrida es válida si el carrito no se salió del camino, la simulación fue estable y el error "
+     "lateral nunca superó 30 cm (el mismo criterio del cuaderno 05). Las estadísticas de un lote usan "
+     "solo las corridas válidas."),
+]
+
 LQR_TWIN_PRESET = {"params.max_torque": 0.01, "params.v_target": 0.45}
 
 TIPS = [
     "Cambie un solo parámetro a la vez y anote el cambio en la etiqueta.",
     "Simule al menos una vuelta completa para que aparezca el error por vuelta.",
-    "En el gemelo digital, repita con varias semillas antes de sacar conclusiones.",
+    "En el gemelo digital, use un lote de varias semillas antes de sacar conclusiones.",
+    "Para comparar controladores o ajustes, márquelos en el historial y use «Comparar seleccionados».",
     "Use \"Repetir con otros parámetros\" para partir siempre del mismo experimento base.",
     "Si el carrito se sale del camino o la simulación se vuelve inestable, vuelva a un valor "
     "cercano al original: la plataforma lo registra como resultado, no como falla.",

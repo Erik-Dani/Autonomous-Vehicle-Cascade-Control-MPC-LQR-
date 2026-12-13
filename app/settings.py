@@ -9,10 +9,14 @@ Every value has a default, so nothing needs to be configured to run it locally.
     PLATFORM_MAX_TIME      longest simulated time per run [s]     (120)
     PLATFORM_EXECUTOR      "process" (default) or "thread" (tests)
     PLATFORM_MAX_VIDEO_TIME longest simulated time with video [s]  (60)
+    PLATFORM_MAX_BATCH     runs (seeds) in a batch                (10)
     PLATFORM_VIEWER        "1" lets a browser on the same computer open the
                            MuJoCo viewer; "0" disables it (online servers)  (1)
     PLATFORM_ALLOW_DELETE  "1" allows deleting experiments from the history
                            and the API; "0" disables it (public servers)  (1)
+    PLATFORM_ADMIN_TOKEN   secret that lets a program delete any experiment
+                           (header X-Admin-Token); the computer that runs
+                           the server can always do it            (none)
 
 Videos need off-screen OpenGL: on Windows/macOS it works as is; on a Linux
 server without a screen set MUJOCO_GL=osmesa (or egl), as the Dockerfile does.
@@ -30,10 +34,15 @@ MAX_QUEUE = int(os.environ.get("PLATFORM_MAX_QUEUE", "20"))
 MAX_TIME = float(os.environ.get("PLATFORM_MAX_TIME", "120"))
 EXECUTOR = os.environ.get("PLATFORM_EXECUTOR", "process")
 MAX_VIDEO_TIME = float(os.environ.get("PLATFORM_MAX_VIDEO_TIME", "60"))
+MAX_BATCH = int(os.environ.get("PLATFORM_MAX_BATCH", "10"))          # runs (seeds) per batch
+MAX_COMPARE = 6                                                         # experiments per comparison
 VIEWER = os.environ.get("PLATFORM_VIEWER", "1") == "1"
 # allow deleting experiments from the history and the API (set to 0 in a public deployment
 # where visitors should not be able to erase other people's results)
 ALLOW_DELETE = os.environ.get("PLATFORM_ALLOW_DELETE", "1") == "1"
+# visitors can delete only their own experiments; this token (or using the computer that runs
+# the server) allows deleting any of them
+ADMIN_TOKEN = os.environ.get("PLATFORM_ADMIN_TOKEN", "")
 VIDEO = "recorrido.mp4"           # video of an experiment (H.264, needs imageio-ffmpeg)
 VIDEO_GIF = "recorrido.gif"       # used instead when imageio-ffmpeg is not installed
 

@@ -58,11 +58,11 @@
   --color-cascade: #1baf7a;
   --color-reference: #8a8a85;
 
-  --color-good: hsl(152 62% 31%);
+  --color-good: hsl(152 64% 25%);
   --color-good-soft: hsl(150 55% 94%);
-  --color-warn: hsl(32 92% 36%);
+  --color-warn: hsl(30 94% 30%);
   --color-warn-soft: hsl(40 95% 93%);
-  --color-bad: hsl(0 66% 44%);
+  --color-bad: hsl(0 68% 40%);
   --color-bad-soft: hsl(0 80% 96%);
   --color-info: hsl(214 72% 38%);
 
@@ -603,3 +603,45 @@ tr.htmx-swapping { opacity: 0; transition: opacity 250ms var(--ease); }
 .table-wrap td:last-child { padding-right: var(--space-4); }
 .table-wrap td .btn-icon { margin: 0; }
 .table-wrap td:first-child a { white-space: nowrap; }
+.table-wrap td:nth-child(2) { min-width: 11rem; }
+
+
+/* ------------------------------------------------------------- language, filters, comparison, batches */
+.header-tools { display: inline-flex; align-items: center; gap: var(--space-2); }
+.lang-toggle { display: inline-grid; place-items: center; min-width: 40px; height: 40px; padding: 0 10px;
+               border-radius: var(--radius-pill); border: 1px solid var(--color-border); background: var(--color-surface);
+               color: var(--color-text-2); font-size: .8rem; font-weight: 700; letter-spacing: .04em; text-decoration: none; }
+.lang-toggle:hover { background: var(--color-surface-3); color: var(--color-text); }
+.subhead { margin-top: var(--space-6); }
+.help-grid h3 { font-size: 1rem; margin-bottom: var(--space-1); }
+.status-title { font-size: 1rem; }
+.btn-row-top { margin-top: var(--space-4); }
+.mono { font-family: var(--font-mono); font-size: .75rem; }
+.chip-link { text-decoration: none; color: var(--color-primary); border-color: color-mix(in srgb, var(--color-primary) 40%, transparent); }
+.chip-link:hover { background: var(--color-primary-soft); }
+.tag { display: inline-block; padding: 1px 8px; border-radius: 6px; font-size: .76rem; font-weight: 600; margin-left: var(--space-2);
+       border: 1px solid var(--color-border); color: var(--color-text-2); background: var(--color-surface-2); }
+td > .tag:first-child { margin-left: 0; }
+.tag-ok { color: var(--color-good); background: var(--color-good-soft); border-color: transparent; }
+.tag-bad { color: var(--color-bad); background: var(--color-bad-soft); border-color: transparent; }
+.tag-link { text-decoration: none; color: var(--color-primary); }
+.filters { padding: var(--space-4) var(--space-5); margin-bottom: var(--space-3); }
+.filter-grid { display: grid; gap: 0 var(--space-4); grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); }
+.filter-grid label { font-size: .84rem; color: var(--color-text-2); margin-bottom: 0; }
+.filter-grid input, .filter-grid select { margin-bottom: var(--space-3); }
+.filter-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3) var(--space-5); }
+.filter-actions .check { margin: 0; font-size: .9rem; }
+.btn-link { font-size: .9rem; }
+.compare-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); margin: var(--space-3) 0; }
+.table-wrap td:first-child input[type="checkbox"] { margin: 0; }
+.table-wrap td.empty-row { text-align: center; padding: var(--space-6); color: var(--color-text-muted); }
+.swatch { width: 28px; height: 10px; flex: none; }
+.series-head { display: flex; align-items: center; gap: var(--space-2); font-weight: 600; text-transform: none;
+               letter-spacing: 0; font-size: .86rem; color: var(--color-text); white-space: nowrap; }
+.series-n { color: var(--color-text-muted); }
+.compare-table th[scope="row"] { font-weight: 500; color: var(--color-text-2); text-transform: none; letter-spacing: 0;
+                                 font-size: .88rem; background: var(--color-surface); white-space: normal; }
+.compare-table th.group { background: var(--color-surface-2); color: var(--color-text-muted); }
+.compare-table td.num { text-align: right; font-variant-numeric: tabular-nums; }
+#batch .stat .value { font-size: 1.45rem; }
+.filters .check input[type="checkbox"], .table-wrap td:first-child input[type="checkbox"] { width: 24px; height: 24px; }

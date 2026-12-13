@@ -65,6 +65,23 @@ class ExperimentRequest(BaseModel):
         return cfg
 
 
+class BatchRequest(ExperimentRequest):
+    """The same experiment repeated with consecutive seeds: ``seed``, ``seed + 1``, ..."""
+    runs: int = Field(5, ge=2, description="number of runs (seeds); at most PLATFORM_MAX_BATCH")
+
+    @model_validator(mode="after")
+    def _batch_limits(self):
+        if self.runs > settings.MAX_BATCH:
+            raise ValueError(f"runs must be <= {settings.MAX_BATCH}")
+        if self.video:
+            raise ValueError("a batch cannot record video; launch a single run with video instead")
+        return self
+
+    def single(self):
+        """The request of one run (without ``runs``)."""
+        return ExperimentRequest(**self.model_dump(exclude={"runs"}))
+
+
 def _is_number(x):
     return isinstance(x, (int, float)) and not isinstance(x, bool) and math.isfinite(x)
 

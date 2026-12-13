@@ -93,20 +93,26 @@ python -m app --host 0.0.0.0 --port 8000
 
 1. **Inicio** (`/`): portada con los tres controladores (con un video corto de cada uno), las
    tres pistas, los resultados principales, cómo funciona la plataforma y los últimos experimentos.
-   El botón de la luna o el sol, arriba a la derecha, cambia entre tema claro y oscuro; la elección
-   se recuerda en ese navegador.
+   El botón de la luna o el sol, arriba a la derecha, cambia entre tema claro y oscuro, y el botón
+   EN/ES cambia el idioma de toda la interfaz (español o inglés); ambas elecciones se recuerdan en
+   ese navegador.
 2. **Nuevo experimento** (`/new`): se elige el controlador, el escenario (ideal o gemelo digital),
-   la pista (ocho, circunferencia u óvalo con ondas), el tiempo simulado, la semilla y una etiqueta
-   opcional. El formulario muestra los parámetros
+   la pista (ocho, circunferencia u óvalo con ondas), el tiempo simulado, la semilla, las
+   **repeticiones** y una etiqueta opcional. Con repeticiones de 2 a 10 se lanza un **lote** con
+   semillas consecutivas (`/batches/{id}`): la página resume las corridas válidas (sin salirse,
+   estables y con error máximo de 30 cm o menos) y la media ± desviación de sus resultados. El formulario muestra los parámetros
    principales con sus valores por defecto; al cambiar de controlador o escenario se actualizan.
 3. Al lanzar, la página del experimento muestra la posición en la cola y el progreso.
 4. Al terminar aparecen los indicadores principales (RMS por vuelta, error máximo, vueltas y velocidad media), la tabla de métricas, la figura, las descargas (CSV, JSON, YAML) y la
    configuración completa. *Repetir con otros parámetros* abre el formulario con los mismos valores.
 5. **Historial** (`/experiments`): todos los experimentos, del más reciente al más antiguo, con
-   el número de experimentos y el espacio que ocupan en disco. El botón de la papelera de cada fila
-   elimina ese experimento, y *Eliminar todo el historial* borra todos los terminados (los que
-   están en cola o simulando se conservan). Ambos piden confirmación y no se pueden deshacer. La
-   página de resultados tiene también un botón *Eliminar este experimento*.
+   el número de experimentos y el espacio que ocupan en disco. Encima de la tabla hay **filtros**
+   (texto, controlador, escenario, pista, estado y «Solo mis experimentos»). Las casillas de la
+   izquierda permiten **comparar** de 2 a 6 experimentos terminados (`/compare`): gráficas
+   superpuestas y una tabla lado a lado con los parámetros cambiados y los resultados.
+   **Eliminar**: cada persona solo puede borrar los experimentos que lanzó desde su navegador (la
+   papelera de la fila o *Eliminar mis experimentos*); en el computador que corre la plataforma se
+   pueden borrar todos. Se pide confirmación y no se puede deshacer.
 6. **Ayuda** (`/help`): qué hace cada opción, cada parámetro (según el controlador elegido), el
    gemelo digital y cada resultado. En el formulario, al pasar el ratón sobre un parámetro aparece
    su descripción, y el enlace *¿Qué significa cada parámetro?* abre la ayuda del controlador elegido.
@@ -151,6 +157,24 @@ La documentación interactiva está en `/docs` (se pueden probar las rutas desde
 | `DELETE` | `/api/experiments/{id}` | Elimina un experimento terminado y sus archivos |
 | `DELETE` | `/api/experiments` | Elimina todos los experimentos terminados |
 | `GET` | `/api/storage` | Número de experimentos y espacio que ocupan en disco |
+| `POST` | `/api/batches` | Encola el mismo experimento con `runs` semillas consecutivas (2 a 10) |
+| `GET` | `/api/batches/{id}` | Corridas de un lote y su estadística (válidas, media, desviación) |
+| `GET` | `/api/compare?ids=a,b` | Resúmenes de 2 a 6 experimentos lado a lado |
+| `GET` | `/api/compare/plot.svg?ids=a,b` | Los mismos experimentos en una sola figura |
+
+`GET /api/experiments` acepta filtros: `controller`, `scenario`, `shape`, `state`, `q` (texto en
+la etiqueta o el id) y `mine=true`. `?lang=en` da las figuras (y la interfaz) en inglés.
+
+**Propietario de cada experimento.** Quien lanza un experimento es su dueño. Los navegadores se
+reconocen con una cookie anónima (`owner`, sin datos personales); los programas reciben
+`owner_token` al crear un experimento o un lote y lo envían en la cabecera `X-Owner-Token` para
+eliminarlo después. El computador que corre el servidor, o una petición con la cabecera
+`X-Admin-Token` igual a `PLATFORM_ADMIN_TOKEN`, puede eliminar cualquiera.
+
+**Seguridad.** Las peticiones que cambian datos enviadas desde una página de otro sitio se
+rechazan (protección contra falsificación de peticiones entre sitios), y todas las respuestas
+llevan cabeceras de protección (política de seguridad de contenido, sin marcos, sin «sniffing»).
+La documentación `/docs` usa archivos locales de Swagger UI, sin depender de internet.
 
 Cuerpo de `POST /api/experiments` (todos los campos son opcionales):
 
@@ -207,6 +231,8 @@ Todo se ajusta con variables de entorno; ninguna es obligatoria.
 | `PLATFORM_SECRET` | fijo | Clave de las cookies de sesión (cambiarla en producción) |
 | `PLATFORM_MAX_VIDEO_TIME` | `60` | Tiempo simulado máximo de un experimento con video [s] |
 | `PLATFORM_VIEWER` | `1` | `1` permite abrir el visor de MuJoCo desde el mismo computador; `0` lo desactiva |
+| `PLATFORM_ADMIN_TOKEN` | (vacío) | Clave que permite a un programa eliminar cualquier experimento (cabecera `X-Admin-Token`) |
+| `PLATFORM_MAX_BATCH` | `10` | Máximo de semillas por lote |
 | `PLATFORM_ALLOW_DELETE` | `1` | `1` permite eliminar experimentos desde el historial y la API; `0` lo desactiva (útil en un servidor público, para que un visitante no borre los resultados de otros) |
 | `MUJOCO_GL` | (sin definir) | En un servidor Linux sin pantalla, `osmesa` o `egl` para poder grabar videos |
 
@@ -242,8 +268,8 @@ Recursos orientativos: con `PLATFORM_WORKERS=1`, 1 núcleo y 1 GB de RAM bastan.
 |---|---|---|
 | Cola | Grupo de procesos dentro del servidor | Cola dedicada (Redis + RQ o Celery) con trabajadores en otras máquinas |
 | Almacenamiento | Carpetas con archivos de texto | Base de datos (SQLite o PostgreSQL) para buscar y filtrar |
-| Acceso | Abierto, protegido solo por los límites de tiempo y de cola | Inicio de sesión con cuentas institucionales y cuotas por usuario |
-| Funciones | Lanzar, ver, descargar y eliminar | Comparar experimentos, Monte Carlo |
+| Acceso | Abierto; cada navegador es dueño de sus experimentos (cookie anónima) | Inicio de sesión con cuentas institucionales y cuotas por usuario |
+| Funciones | Lanzar, ver, descargar, filtrar, comparar, lotes de semillas y eliminar; español e inglés | Gráficas interactivas, exportar comparaciones a CSV |
 | Limpieza | Desde el historial o la API (uno o todos) | Borrado automático de experimentos antiguos |
 
 Como la API y la interfaz solo usan `JobManager` (`app/jobs.py`), cambiar la cola o el

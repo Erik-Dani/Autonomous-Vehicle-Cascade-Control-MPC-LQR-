@@ -353,7 +353,7 @@ def test_delete_from_pages(fresh):
     c, jobs = fresh
     a, b = _launch(c, "uno"), _launch(c, "dos")
     page = c.get("/experiments").text
-    assert "Eliminar todo el historial" in page and f'hx-post="/experiments/{a}/delete?row=1"' in page
+    assert "Eliminar mis experimentos" in page and f'hx-post="/experiments/{a}/delete?row=1"' in page
     assert "2 experimentos ·" in page and "en disco" in page
     assert f'hx-post="/experiments/{b}/delete"' in c.get(f"/experiments/{b}").text   # result page
     # one row (htmx): the row is removed and the counter updated out of band

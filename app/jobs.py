@@ -95,10 +95,12 @@ class JobManager:
             raise KeyError(job_id)
         return os.path.join(self.results_dir, job_id)
 
-    def submit(self, request):
-        """Validate and queue an ``ExperimentRequest``; returns the status dict."""
+    def submit(self, request, owner="", batch=None, _checked=False):
+        """Validate and queue an ``ExperimentRequest``; returns the status dict.
+        ``owner`` is the hash of whoever launched it (see app/web.py); ``batch`` groups
+        the runs of a batch of seeds."""
         cfg = request.build_config()             # ValueError/KeyError if invalid
-        if sum(1 for s in self.list() if s["state"] in ACTIVE) >= settings.MAX_QUEUE:
+        if not _checked and self.active() >= settings.MAX_QUEUE:
             raise QueueFull(f"there are already {settings.MAX_QUEUE} experiments waiting")
         job_id = uuid.uuid4().hex[:12]
         job_dir = self._dir(job_id)
@@ -109,7 +111,8 @@ class JobManager:
                               progress=0.0, controller=request.controller,
                               scenario=request.scenario, time=request.time,
                               seed=request.seed, label=request.label,
-                              shape=cfg["track"]["shape"], video=request.video)
+                              shape=cfg["track"]["shape"], video=request.video,
+                              owner=owner, batch=batch)
         try:
             future = self.pool.submit(run_experiment, job_dir, cfg, request.video)
         except BrokenProcessPool:                   # a previous worker died: start a new pool
@@ -117,6 +120,56 @@ class JobManager:
             future = self.pool.submit(run_experiment, job_dir, cfg, request.video)
         future.add_done_callback(lambda f, d=job_dir: self._check_crash(f, d))
         return status
+
+    def active(self):
+        return sum(1 for s in self.list() if s["state"] in ACTIVE)
+
+    def submit_batch(self, request, runs, owner=""):
+        """Queue ``runs`` copies of ``request`` with consecutive seeds (request.seed, +1, ...).
+        Returns (batch id, list of status dicts)."""
+        if runs < 2:
+            raise ValueError("a batch needs at least 2 runs")
+        request.build_config()                   # validate once before queueing anything
+        if self.active() + runs > settings.MAX_QUEUE:
+            raise QueueFull(f"the queue admits {settings.MAX_QUEUE} experiments; "
+                            f"{self.active()} are waiting or running")
+        batch = uuid.uuid4().hex[:12]
+        out = []
+        for i in range(runs):
+            r = request.model_copy(update={"seed": request.seed + i})
+            out.append(self.submit(r, owner=owner, batch=batch, _checked=True))
+        return batch, out
+
+    def batch(self, batch_id):
+        """Runs of a batch, by seed (KeyError if there is none)."""
+        runs = sorted((s for s in self.list() if s.get("batch") == batch_id), key=lambda s: s.get("seed", 0))
+        if not runs:
+            raise KeyError(batch_id)
+        return runs
+
+    def search(self, controller=None, scenario=None, shape=None, state=None, text=None, owner=None,
+               batch=None):
+        """Experiments that match every given filter (newest first). ``text`` searches the
+        label and the id; ``owner`` is an owner hash."""
+        text = (text or "").strip().lower()
+        out = []
+        for s in self.list():
+            if controller and s.get("controller") != controller:
+                continue
+            if scenario and s.get("scenario") != scenario:
+                continue
+            if shape and s.get("shape", "figure_eight") != shape:
+                continue
+            if state and s.get("state") != state:
+                continue
+            if owner is not None and s.get("owner") != owner:
+                continue
+            if batch and s.get("batch") != batch:
+                continue
+            if text and text not in (s.get("label") or "").lower() and text not in s["id"]:
+                continue
+            out.append(s)
+        return out
 
     def get(self, job_id):
         """Status dict of an experiment (KeyError if it does not exist)."""
@@ -168,11 +221,14 @@ class JobManager:
         _remove_tree(job_dir)
         return size
 
-    def delete_all(self):
-        """Delete every finished experiment; queued and running ones are kept.
+    def delete_all(self, allowed=None):
+        """Delete every finished experiment for which ``allowed(status)`` is true (all if None);
+        queued and running ones are kept.
         Returns {"deleted": n, "skipped": n_active, "failed": [ids], "freed_bytes": b}."""
         out = {"deleted": 0, "skipped": 0, "failed": [], "freed_bytes": 0}
         for status in self.list():
+            if allowed is not None and not allowed(status):
+                continue
             if status["state"] in ACTIVE:
                 out["skipped"] += 1
                 continue

@@ -1,0 +1,11 @@
+/* Small accessibility fixes on top of Swagger UI (contrast of the version badges). */
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.swagger-ui .info .title small { background: #4a5568; }
+.swagger-ui .info .title small pre { color: #fff; }
+.swagger-ui .info .title small.version-stamp { background: #2f7a2f; }
+.swagger-ui .info a.link .url, .swagger-ui .info .url { color: #1f5fae; }
+.swagger-ui .opblock.opblock-get .opblock-summary-method { background: #1f5fae; }
+.swagger-ui .opblock.opblock-post .opblock-summary-method { background: #1d7a4f; }
+.swagger-ui .opblock.opblock-delete .opblock-summary-method { background: #b3261e; }
+.swagger-ui .opblock-tag small, .swagger-ui .opblock .opblock-summary-description { color: #333; }
+.swagger-ui .json-schema-2020-12-expand-deep-button { color: #4a4a4a; }

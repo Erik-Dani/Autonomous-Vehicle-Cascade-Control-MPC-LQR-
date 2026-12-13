@@ -9,7 +9,8 @@
     var b = document.getElementById("theme-toggle");
     if (b) {
       b.setAttribute("aria-pressed", theme === "dark" ? "true" : "false");
-      b.setAttribute("aria-label", theme === "dark" ? "Cambiar a tema claro" : "Cambiar a tema oscuro");
+      // texts come from the page (data-light / data-dark), already in its language
+      b.setAttribute("aria-label", (theme === "dark" ? b.dataset.light : b.dataset.dark) || b.getAttribute("aria-label"));
       b.title = b.getAttribute("aria-label");
     }
   }

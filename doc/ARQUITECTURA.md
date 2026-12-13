@@ -492,7 +492,7 @@ y el modelo de incertidumbre.
 
 | Comando | Qué verifica |
 |---|---|
-| `python -m pytest` | 154 pruebas unitarias y de integración (unos 2 minutos) |
+| `python -m pytest` | 164 pruebas unitarias y de integración (unos 2 minutos) |
 | `python -m pytest --nbmake notebooks/` | Que los seis cuadernos se ejecutan de principio a fin |
 
 Las pruebas verifican:
